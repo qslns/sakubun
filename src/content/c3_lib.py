@@ -109,9 +109,12 @@ def X(ja, ko, st="ok"):
     return dict(ja=furi.plain_part(ja.replace(" ", "")), ko=ko, st=st)
 
 
-def unseen(ja, ko, same=None, xs=(), blocks=(), br=1, tip="", src=""):
+def unseen(ja, ko, same=None, xs=(), blocks=(), br=1, tip="", src="", first=None, last=None, swap=None, sub=None):
     """처음 보는 주제.
-    same="t14"  → 준비한 주제와 같은 글로 씀.
-    그 밖        → 틀 첫 문장 + 주제에 답하는 문장(xs, 두세 개) + 연결 문장(br = 1 내 생각을 쓴 뒤 | 2 사실·일상을 쓴 뒤) + 블록 2개 + 끝 문장."""
+    same="t14"  → 준비한 주제와 같은 글로 씀. first=X(...) 첫 문장을 주제의 말로 · last=X(...) 끝 문장도 주제로 돌아오게 ·
+                  swap={"b3.3": X(...)} 본문의 한 문장을 바꿈. (바꾼 문장은 외우는 문장이 아니라 시험장에서 고쳐 쓰는 보기)
+    그 밖        → 틀 첫 문장(「このテーマ」 그대로) + 주제에 답하는 문장(xs, 서너 개. 첫째 문장에 주제의 말) +
+                  연결 문장(br = 1 내 생각을 쓴 뒤 | 2 사실·일상을 쓴 뒤 | 0 없음) + 블록 2개 + 끝 문장.
+                  sub=1 이면 「このテーマ」 자리에 주제를 옮겨 씀(기본은 옮기지 않음 — 다음 문장과 같은 말이 겹쳐서, 검수 G 12/1)."""
     UNSEEN.append(dict(id="n%02d" % (len(UNSEEN) + 1), ja=furi.plain_part(ja), ko=ko, same=same, xs=list(xs),
-                       body=list(blocks), br=int(br), tip=tip, src=src))
+                       body=list(blocks), br=int(br), tip=tip, src=src, first=first, last=last, swap=dict(swap or {}), sub=sub))

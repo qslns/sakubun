@@ -98,6 +98,23 @@ def count_chars(s):
     return len(re.sub(r"\s", "", s))
 
 
+HW_KATA_OK = {"ゲーム", "アプリ", "アニメ"}   # 처음 보는 주제 tip 에 '가타카나 그대로 써요'라고 적은 낱말(12/1 최종 확인 J)
+
+
+def check_hand(src_resolved, sid, words, title):
+    """처음 보는 주제의 〔 〕 문장(손으로 쓰는 글): 손글씨 낱말 목록의 글자와 시험지 주제 줄의 글자만 한자·가타카나로."""
+    ok_chars = set(plain(title))
+    for w in words.values():
+        ok_chars.update(w["w"])
+    for m in RUBY.finditer(src_resolved):
+        base = m.group(1)
+        if base in HW_KATA_OK:
+            continue
+        bad = [c for c in base if (KANJI.match(c) or KATA.match(c)) and c not in ok_chars]
+        if bad:
+            warn("%s: 손글씨 목록 밖 글자 %s — %s" % (sid, "".join(bad), plain(src_resolved)))
+
+
 def check_text(src_resolved, sid, words, used_words, need_dict=True):
     """후리가나 완전성 검사 + 손으로 쓸 낱말 모으기(need_dict=False 면 사전 검사 없음: 말로만 하는 문장)."""
     bare = RUBY.sub("", src_resolved)
@@ -120,7 +137,12 @@ def check_text(src_resolved, sid, words, used_words, need_dict=True):
             used_words.setdefault(key, []).append(sid)
 
 
-TTS_SUB = [("COMOLI", "コモリ"), ("YOUTH", "ユース"), ("michita", "ミチタ"), ("南山", "ナムサン"), ("生地", "きじ"), ("JPT", "ジェーピーティー"), ("N2", "エヌに"), ("SNS", "エスエヌエス"), ("AI", "エーアイ"), ("IT", "アイティー"), ("〇〇", "何々")]
+TTS_SUB = [("COMOLI", "コモリ"), ("人が親切で", "ひとが親切で"), ("YOUTH", "ユース"), ("AURALEE", "オーラリー"), ("michita", "ミチタ"), ("南山", "ナムサン"), ("生地", "きじ"), ("JPT", "ジェーピーティー"), ("N2", "エヌに"), ("SNS", "エスエヌエス"), ("AI", "エーアイ"), ("IT", "アイティー"), ("〇〇", "何々"),
+           # 6판 2차 검수(E): 「で|は|たらく」로 끊어 "でわたらく"로 읽던 것 · 화면(かた)과 다르게 ほう로 읽던 것
+           ("はたら", "働"), ("右の方", "右のかた"),
+           # 손글씨 때문에 히라가나로 쓴 낱말을 TTS가 이상하게 끊어 억양이 어색하던 곳(소리는 맞았음) — 화면 글자는 그대로
+           ("ぎじゅつ", "技術"), ("きんちょう", "緊張"), ("ざいりょう", "材料"), ("もよう", "模様"), ("あるいて", "歩いて"),
+           ("ことしのぼって", "今年登って"), ("どこがちがいますか", "どこが違いますか"), ("好きなかばん", "好きな鞄"), ("なったまち", "なった街")]
 
 
 def tts_text(p):
@@ -228,6 +250,8 @@ def load_strokes(chars):
 
 
 # 너무 기본적인 말은 단어장 표시에서 뺌(화면이 복잡해지지 않게)
+# 읽기만 같아서 다른 낱말로 잡히던 것 → 바른 낱말(None = 표시 안 함)
+VOC_FIX = {"きのう": None, "かく": "書く", "かむ": None, "四日": None}   # 단어장의 昨日는 さくじつ(격식 읽기)라 きのう에 붙이지 않음
 VOC_STOP = set("つく ない まだ ある いる する なる できる よい いい こと もの とき ところ ため ほう よう みんな 今 人 私 それ これ そこ ここ どこ 何 とても たくさん 少し もう ずっと 好き 多い 思う 見る 行く 来る 言う 日本 韓国 学校 服 かばん 作る 時 中 前 後 上 下 年 日 月".split())
 
 
@@ -242,6 +266,12 @@ def vocab_hits(text, vocab):
             continue
         base = t["orig"] if t["orig"] and t["orig"] != "*" else t["string"]
         if base in VOC_STOP:
+            continue
+        if base in VOC_FIX:
+            cands = vocab["w"].get(VOC_FIX[base]) if VOC_FIX[base] else None
+            if cands and cands[0]["id"] not in seen:
+                seen.add(cands[0]["id"])
+                out.append(cands[0]["id"])
             continue
         cands = vocab["w"].get(base) or vocab["w"].get(t["string"])
         if not cands and re.match(r"^[ぁ-ゖー]{3,}$", base):
@@ -329,7 +359,7 @@ def main():
         check_text(t["ja"], uid + ".title", words, {}, need_dict=False)
         if t.get("frame"):
             # 처음 보는 주제용 틀: 문장마다 fr = 첫 · 의견 · 연결1 · 연결2 · 끝
-            FRN = {"첫": "첫 문장", "의견": "좋은 점·나쁜 점이 있는 주제일 때", "연결1": "연결 ① 내 생각을 쓴 뒤에", "연결2": "연결 ② 사실·일상을 쓴 뒤에", "끝": "끝 문장"}
+            FRN = {"첫": "첫 문장", "의견": "좋은 점·나쁜 점이 있는 주제일 때", "연결1": "연결 ① 옷·만들기와 이어지는 내 생각을 쓴 뒤에", "연결2": "연결 ② 그 밖(사실·일상 등)을 쓴 뒤에", "끝": "끝 문장"}
             for sid in sids:
                 fr = sents[sid].get("fr")
                 if fr not in FRN:
@@ -477,20 +507,59 @@ def main():
         base = {"id": t["id"], "ja": ruby_html(t["ja"]), "jap": plain(t["ja"]), "ko": t["ko"], "tip": t.get("tip", "")}
         if t.get("same"):
             u = by_id.get(t["same"])
-            if not u or u["kind"] != "t" or u.get("fr"):
+            if not u or u["kind"] != "t":
                 err("%s: 같은 글로 쓸 주제 %s 없음" % (t["id"], t["same"]))
                 continue
             base.update({"same": u["id"], "n": u["n"], "rows": u["rows"]})
+            # 같은 글이지만 첫 문장·끝 문장·본문 한 문장을 주제에 맞게 바꿔 씀(외우는 문장이 아니라 그 자리에서 고쳐 쓰는 것)
+
+            def _fix(fx, tag):
+                check_text(fx["ja"], "%s.%s" % (t["id"], tag), words, {}, need_dict=False)
+                check_hand(fx["ja"], "%s.%s" % (t["id"], tag), words, t["ja"])
+                px = plain(fx["ja"])
+                if count_chars(px) > 40:
+                    err("%s.%s: %d자 — 40자 넘음: %s" % (t["id"], tag, count_chars(px), px))
+                if fx.get("st", "ok") != "ok":
+                    base["chk"] = 1
+                SRCTAG["%s.%s" % (t["id"], tag)] = {"src": t.get("src", ""), "st": fx.get("st", "ok"), "ref": ""}
+                return px
+            body_sids = [x for it in u["body"] for x in (by_id[it["b"]]["s"] if "b" in it else [it["s"]])]
+            fp, lp, sw = sents[u["s"][0]]["plain"], sents[u["s"][-1]]["plain"], {}
+            if t.get("first"):
+                fx = t["first"]
+                fp = _fix(fx, "first")
+                base.update({"fh": ruby_html(fx["ja"]), "fp": fp, "fko": fx["ko"], "fst": fx.get("st", "ok")})
+            if t.get("last"):
+                fx = t["last"]
+                lp = _fix(fx, "last")
+                base.update({"lh": ruby_html(fx["ja"]), "lp": lp, "lko": fx["ko"], "lst": fx.get("st", "ok")})
+            for sid, fx in (t.get("swap") or {}).items():
+                if sid not in body_sids:
+                    err("%s: 바꿀 문장 %s 가 %s 의 본문에 없음" % (t["id"], sid, u["id"]))
+                    continue
+                sw[sid] = {"h": ruby_html(fx["ja"]), "p": _fix(fx, "sw-" + sid), "ko": fx["ko"], "st": fx.get("st", "ok")}
+            if sw:
+                base["sw"] = sw
+            if t.get("first") or t.get("last") or sw:
+                paras = [fp, "".join(sw[x]["p"] if x in sw else sents[x]["plain"] for x in body_sids), lp]
+                n, rows = sum(count_chars(q) for q in paras), genko_rows(paras)
+                if not (355 <= n <= 400):
+                    warn("%s(%s): 바꿔 쓴 글 %d자 (355~400 목표)" % (t["id"], t["ko"], n))
+                if rows > 20:
+                    warn("%s(%s): 바꿔 쓴 글이 원고지 20×20에서 %d줄 (20줄 넘음)" % (t["id"], t["ko"], rows))
+                base.update({"n": n, "rows": rows})
             unseen.append(base)
             continue
         cl = "끝"
-        brk = "연결%d" % t.get("br", 1)
-        if "첫" not in frames or brk not in frames or cl not in frames:
+        brn = int(t.get("br", 1))
+        brk = ("연결%d" % brn) if brn else None      # br=0: 주제에 답하는 문장과 블록이 같은 이야기라 연결 문장을 쓰지 않음
+        if "첫" not in frames or (brk and brk not in frames) or cl not in frames:
             err("%s: 틀 문장(첫·%s·%s) 없음" % (t["id"], brk, cl))
             continue
         xs = []
         for k, x in enumerate(t.get("xs", []), 1):
             check_text(x["ja"], "%s.x%d" % (t["id"], k), words, {}, need_dict=False)
+            check_hand(x["ja"], "%s.x%d" % (t["id"], k), words, t["ja"])
             px = plain(x["ja"])
             if count_chars(px) > 40:
                 err("%s.x%d: %d자 — 40자 넘음: %s" % (t["id"], k, count_chars(px), px))
@@ -506,14 +575,28 @@ def main():
                 err("%s: 블록 %s 없음" % (t["id"], tok))
                 continue
             body.append({"b": block_by_no[no]["id"]})
-        btxt = "".join(x["plain"] for x in xs) + sents[frames[brk]]["plain"] + "".join(sents[sid]["plain"] for it in body for sid in by_id[it["b"]]["s"])
-        paras = [sents[frames["첫"]]["plain"], btxt, sents[frames[cl]]["plain"]]
+        btxt = "".join(x["plain"] for x in xs) + (sents[frames[brk]]["plain"] if brk else "") + "".join(sents[sid]["plain"] for it in body for sid in by_id[it["b"]]["s"])
+        # 틀 첫 문장은 「このテーマ」 그대로 씀(주제의 말은 바로 다음 '답하는 문장'에 넣음 — 검수 G 12/1). sub=1 일 때만 주제를 옮겨 씀.
+        f_plain, f_html = sents[frames["첫"]]["plain"], sents[frames["첫"]]["html"]
+        HEADP, HEADH = "このテーマ", "この" + ruby_html("[テーマ|てーま]")
+        sub = bool(t.get("sub"))
+        if sub:
+            if not (f_plain.startswith(HEADP) and f_html.startswith(HEADH)):
+                err("%s: 틀 첫 문장이 「このテーマ」로 시작하지 않음" % t["id"])
+            elif base["jap"].endswith("について") and f_plain.startswith(HEADP + "について"):
+                f_plain = base["jap"] + f_plain[len(HEADP + "について"):]
+                f_html = base["ja"] + f_html[len(HEADH + "について"):]
+            else:
+                f_plain = base["jap"] + f_plain[len(HEADP):]
+                f_html = base["ja"] + f_html[len(HEADH):]
+            base.update({"fh": f_html, "fp": f_plain})
+        paras = [f_plain, btxt, sents[frames[cl]]["plain"]]
         n, rows = sum(count_chars(p) for p in paras), genko_rows(paras)
         if not (355 <= n <= 400):
             warn("%s(%s): 조립 %d자 (355~400 목표)" % (t["id"], t["ko"], n))
         if rows > 20:
             warn("%s(%s): 원고지 20×20에서 %d줄 (20줄 넘음)" % (t["id"], t["ko"], rows))
-        base.update({"f": frames["첫"], "x": xs, "br": frames[brk], "brn": t.get("br", 1), "body": body, "blocks": [it["b"] for it in body], "l": frames[cl], "n": n, "rows": rows})
+        base.update({"f": frames["첫"], "x": xs, "br": frames[brk] if brk else "", "brn": brn, "body": body, "blocks": [it["b"] for it in body], "l": frames[cl], "n": n, "rows": rows})
         if any(x.get("st") for x in xs):
             base["chk"] = 1
         unseen.append(base)
@@ -573,7 +656,7 @@ def main():
                 se["voc"] = hits
                 for h in hits:
                     v = vid[h]
-                    voc[str(h)] = {"w": v["w"], "r": v["r"], "m": v["m"], "t": ("N%d" % v["jl"]) if v.get("jl") else ("기본" if v["t"] == "K" else "단어장")}
+                    voc[str(h)] = {"w": v["w"], "r": "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in v["r"]), "m": v["m"], "t": ("N%d" % v["jl"]) if v.get("jl") else ("기본" if v["t"] == "K" else "단어장")}
     else:
         warn("단어장 자료(vocab_words.json) 없음 — 낱말 표시 없이 만듦")
 

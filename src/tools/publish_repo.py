@@ -32,10 +32,15 @@ _LB = r"(?:답[\d/]+|말[\d/·]+|사실\d*|원서\d*|이력서\d*)"
 QUOTE = re.compile(r'"(' + _LB + r"(?:\s?·\s?" + _LB + r')*)(?:에서)?\s?(?::| —)[^"\n]*"')
 
 
+# 출처 메모 가운데(" · " 뒤)에 붙은 본인 답 인용("… · 답31: 딱히 없음")도 지움(12/1)
+QUOTE_MID = re.compile(r"(?<=· )(" + _LB + r")(?:에서)?\s?(?::| —)[^\"·\n]*")
+
+
 def scrub(text):
     text, n1 = _scrub_paren(text)
     text, n2 = QUOTE.subn(r'"\1"', text)
-    return text, n1 + n2
+    text, n3 = QUOTE_MID.subn(lambda m: m.group(1) + ("" if m.string[m.end():m.end() + 1] in ('"', "\n", "") else " "), text)
+    return text, n1 + n2 + n3
 
 
 def _scrub_paren(text):

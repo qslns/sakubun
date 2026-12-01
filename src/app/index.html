@@ -51,7 +51,7 @@ h1,h2,h3,p{margin:0}
 .top-sp{flex:1}
 .dchip{font:500 12.5px/1 var(--f-num);letter-spacing:.06em;color:var(--ink-3);white-space:nowrap}
 .tbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:none;cursor:pointer;white-space:nowrap;font:500 14.5px/1 var(--f-ko);color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--line);text-underline-offset:7px}
-.tbtn.fz{font-family:var(--f-ja)}
+.tbtn.fz{min-width:44px;justify-content:center}
 .tbtn[aria-pressed="false"]{color:var(--ink-3);text-decoration:line-through}
 
 #app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
@@ -167,9 +167,12 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 
 .chk{color:var(--red)}
+.mine{color:var(--ink-2)}
+.pk.wrong{border-color:var(--red)}
+.pk.wrong[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:var(--bg)}
 .voc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .voc .vl{margin-right:2px;font:500 12px/1 var(--f-ko);letter-spacing:.04em;color:var(--ink-3)}
-.vc{min-height:36px;padding:0 10px;border:1px solid var(--line);background:none;cursor:pointer;font-family:var(--f-ja);font-size:15px;line-height:1;color:var(--ink-2)}
+.vc{min-height:44px;padding:0 10px;border:1px solid var(--line);background:none;cursor:pointer;font-family:var(--f-ja);font-size:15px;line-height:1;color:var(--ink-2)}
 .vc[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
 .voc .vd{flex-basis:100%;font-size:15px;color:var(--ink-2)}
 .voc .vd:empty{display:none}
@@ -183,7 +186,7 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 .chain{padding:16px 0 8px;border-top:1px solid var(--line)}
 .chh{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
 .chh b{font:600 16px/1.45 var(--f-ko)}
-.chh .chgo{margin-left:auto;padding:7px 12px;font-size:13.5px;min-height:0}
+.chh .chgo{margin-left:auto;padding:7px 12px;font-size:13.5px;min-height:44px}
 .chain .qgrid{margin-top:10px}
 .qc.ok{background:var(--ink);border:1px solid var(--ink);color:var(--bg)}
 .qc.ng{border:2px solid var(--red);color:var(--red)}
