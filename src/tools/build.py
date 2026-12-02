@@ -686,6 +686,19 @@ def main():
     if missing:
         warn("획순 자료 없음: " + "".join(missing))
 
+    # 풀이(끊어 읽기 · 문법 · 단어) — 원본은 src/content/c4_*.py, 만들기·검사는 src/tools/gloss.py
+    sys.path.insert(0, os.path.join(SRC, "tools"))
+    import gloss as GLS
+    gl_src, gp_src = GLS.load_src()
+    gseq = [x[2] for x in GLS.plan_seq(days, order, {u["id"]: u for u in units})]
+    wbank = json.load(open(os.path.join(SRC, "content", "wordbank.json"), encoding="utf-8"))
+    gl, gp, GG, gp_unused, _ = GLS.build(sents, gseq, gl_src, gp_src, wbank, {(w["w"], w["r"]) for w in wordlist}, None)
+    for e in GG.errors:
+        err("풀이: " + e)
+    for w_ in GG.warns:
+        if "후리가나(" not in w_:      # 「来る」(く)와 문장의 「来ました」(き)처럼 활용 때문에 다른 것은 알림 안 함
+            warn("풀이: " + w_)
+
     # 음성
     adir = os.path.join(a.out, "audio")
     os.makedirs(adir, exist_ok=True)
@@ -708,7 +721,7 @@ def main():
         "kata_words": len([w for w in wordlist if not any(KANJI.match(c) for c in w["w"])]),
         "qs": len(qs), "qs_main": len([x for x in qs if not x.get("par")]), "sa": len([1 for x in qs for y in x["a"] if "sa" in y]),
         "unseen": [{"id": t["id"], "n": t["n"], "rows": t["rows"]} for t in unseen],
-        "voc": len(voc),
+        "voc": len(voc), "gloss": len(gl), "gloss_points": len(gp),
         "audio": len(AUDIO), "audio_missing": len(miss_audio),
         "topics": [{"id": u["id"], "n": u["n"], "rows": u["rows"]} for u in units if u["kind"] == "t" and not u.get("fr")],
         "blocks": [{"id": u["id"], "n": u["n"]} for u in units if u["kind"] == "b"],
@@ -725,7 +738,7 @@ def main():
         "exam": C["exam"], "start": C.get("start"), "days": days, "rest": C.get("rest", {}),
         "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order,
         "qs": qs, "qcats": C.get("qcats", []), "qch": C.get("qch", []), "unseen": unseen, "frames": frames, "voc": voc,
-        "notes": C.get("notes", {}),
+        "notes": C.get("notes", {}), "gl": gl, "gp": gp,
     }
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     app_js = open(os.path.join(SRC, "app", "app.js"), encoding="utf-8").read()
@@ -748,9 +761,9 @@ def main():
     json.dump(stats, open(os.path.join(SRC, "content", "stats.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     if not a.quiet:
-        print("판 %s (%s) · 단위 %d · 문장 %d(외울 것 %d · 확인 필요 %d · 답 대기 %d) · 손으로 쓸 낱말 %d (한자 %d자) · 질문 %d · 음성 %d (없음 %d)" % (
+        print("판 %s (%s) · 단위 %d · 문장 %d(외울 것 %d · 확인 필요 %d · 답 대기 %d) · 손으로 쓸 낱말 %d (한자 %d자) · 질문 %d · 음성 %d (없음 %d) · 풀이 %d문장 · 문법 포인트 %d" % (
             ver, stamp, stats["units"], stats["sents"], stats["sents_unique"], stats["sents_chk"], stats["sents_pend"],
-            stats["words"], stats["kanji"], stats["qs"], stats["audio"], stats["audio_missing"]))
+            stats["words"], stats["kanji"], stats["qs"], stats["audio"], stats["audio_missing"], stats["gloss"], stats["gloss_points"]))
         for w in warns:
             print("  ·", w)
 

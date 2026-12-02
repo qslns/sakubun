@@ -18,7 +18,8 @@ SITE, SRC = os.path.join(ROOT, "site"), os.path.join(ROOT, "src")
 # 괄호 속에 본인 서류·말의 자세한 내용이 들어가는 출처 표시
 LABEL = re.compile(r"(사실\d|칸|말[\d/·]+|답[\d/]+|2판확인|대응\d|이력서\d*|원서\d*에서|원서\d*|서류|여행|폼|수료 후 예정)\(")
 SCRUB = ("c3_essay.py", "c3_iv.py", "c3_q.py")
-CONTENT = ("c3_lib.py", "c3_essay.py", "c3_iv.py", "c3_q.py", "c3_rank.py", "c3_words.py", "content_src.py", "md_head.md", "vocab_words.json")
+CONTENT = ("c3_lib.py", "c3_essay.py", "c3_iv.py", "c3_q.py", "c3_rank.py", "c3_words.py", "content_src.py", "md_head.md", "vocab_words.json",
+           "wordbank.json")   # 풀이(12/2): 원본 c4_*.py 는 아래에서 전부 올림. wordbank.json = 단어장 공개 묶음(기본·N3·N2)의 낱말 표시용(JPT 창 자료 없음)
 # 공개 저장소에 있으면 안 되는 말(다닌 학교 이름 · 사는 곳 · 전화 등)의 목록. 목록 자체가 개인 정보라서 저장소 밖(작업 폴더의 private_words.txt, 한 줄에 하나)에 둠.
 _PW = os.path.join(ROOT, "private_words.txt")
 FORBID = [w.strip() for w in open(_PW, encoding="utf-8")] if os.path.exists(_PW) else []
@@ -98,7 +99,8 @@ def main():
     for name in ("app.js", "index.html", "sw.js"):
         shutil.copy2(os.path.join(SRC, "app", name), os.path.join(d, "app", name))
     n_scrub = 0
-    for name in CONTENT:
+    names = list(CONTENT) + sorted(n for n in os.listdir(os.path.join(SRC, "content")) if re.fullmatch(r"c4_[a-z0-9_]+\.py", n))
+    for name in names:
         src = os.path.join(SRC, "content", name)
         if name in SCRUB:
             text, n = scrub(open(src, encoding="utf-8").read())
@@ -169,11 +171,11 @@ README = """# sakubun — 분카 작문·면접 드릴
 ## 폴더
 
 - `index.html` `app.js` `data.js` `sw.js` `version.json` `audio/` — 만들어진 사이트(손으로 고치지 않음)
-- `src/app` — 앱 원본 · `src/content` — 문장 원본(c3_*.py) · `src/tools` — 빌드 도구 · `src/tests` — 자동 시험 · `src/kvg` — 획순 그림
+- `src/app` — 앱 원본 · `src/content` — 문장 원본(c3_*.py) · 풀이 원본(c4_*.py: 끊어 읽기 · 문법 · 단어) · `src/tools` — 빌드 도구 · `src/tests` — 자동 시험 · `src/kvg` — 획순 그림
 
 ## 고치는 순서
 
-1. `src/content/c3_*.py` 를 고침 (질문의 순서와 묶음은 `c3_q.py`)
+1. `src/content/c3_*.py` 를 고침 (질문의 순서와 묶음은 `c3_q.py`) · 풀이는 `c4_*.py`(검사: `python3 src/tools/gloss.py`)
 2. `python3 src/content/content_src.py --release && python3 src/tools/build.py --strict-audio` → `site/`
 3. 새 음성: `python3 src/tools/tts.py --prune` · 받아쓰기 검사: `python3 src/tools/asr_check.py`
 4. `node src/tests/run.cjs site all` 을 전부 통과한 판만 올림

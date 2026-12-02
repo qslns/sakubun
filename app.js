@@ -10,6 +10,7 @@ D.units.forEach(u => { U[u.id] = u; });
 D.words.forEach(w => { W[w.id] = w; });
 const BLOCKS = D.units.filter(u => u.kind === "b");
 const QS = D.qs || [], QI = {}, QKIDS = {}, UNS = D.unseen || [], UNI = {}, VOC = D.voc || {};
+const GL = D.gl || {}, GP = D.gp || {};   // 외울 문장 풀이(끊어 읽기 · 문법 · 단어)와 문법 포인트. 다시 쓰는 문장은 원래 문장의 풀이를 씀
 const QM = QS.filter(q => q.rel !== "var");   // 세는 질문 = 큰 질문 + 이어지는 꼬리 질문. 바꿔 묻는 말(≈)은 세지 않고 글로만 보여 줌
 QS.forEach(q => { QI[q.id] = q; if (q.par) (QKIDS[q.par] = QKIDS[q.par] || []).push(q.id); });
 /* 질문 묶음: 나올 확률이 높은 순서. 묶음 하나 = 큰 질문 + 거기서 이어지는 꼬리 질문 (c.q = 세는 질문만) */
@@ -458,14 +459,56 @@ function topHome(back) {
   return '<header class="top">' + (back ? '<a class="tbtn" href="#/">← 홈</a>' : '<a class="brand" href="#/">작문·면접</a>') +
     '<span class="top-sp"></span>' + dchip() + furiBtn() + (back ? "" : '<a class="tbtn" href="#/list">목록</a>') + "</header>";
 }
-function sentRow(sid, noRole, voc) {
+function sentRow(sid, noRole, voc, noGl) {   // voc: 보기 단계·단위 화면(끊어 읽기를 펼쳐 둠) · noGl: 풀이 없이(시험 날 화면)
   const s = SE[sid], tags = [];
   const tag = s.when || (noRole ? "" : s.role);
   if (tag) tags.push(esc(tag));
   if (s.o) tags.push("원서에 쓴 문장");
   if (s.st) tags.push('<span class="mine">' + stName(s.st) + "</span>");
+  const g = noGl ? "" : glossHtml(sid, !!voc);
   return '<div class="sent">' + (tags.length ? '<span class="role">' + tags.join(" · ") + "</span>" : "") +
-    '<div class="row"><p class="jmid ja">' + s.html + "</p>" + playBtn([s.au]) + '</div><p class="kr">' + esc(s.ko) + "</p>" + (voc ? vocHtml(s) : "") + "</div>";
+    '<div class="row"><p class="jmid ja">' + s.html + "</p>" + playBtn([s.au]) + '</div><p class="kr">' + esc(s.ko) + "</p>" + (g || (voc ? vocHtml(s) : "")) + "</div>";
+}
+/* ---------- 풀이: ① 끊어 읽기 ② 문법 ③ 단어 ④ 쓸 때 조심 ⑤ 같은 문법 ---------- */
+const glId = sid => { const s = SE[sid]; if (!s) return null; const g = s.ref || sid; return GL[g] ? g : null; };
+const chunkLine = g => '<div class="glc">' + g.c.map(c => '<span class="ck"><span class="cj ja">' + c[0] + '</span><span class="cm">' + esc(c[1]) + "</span></span>").join("") + "</div>";
+const gpMore = p => '<p class="gl-f"><b>꼴</b> ' + p.f + '</p><p class="gl-f"><b>뜻</b> ' + p.m + "</p>" + (p.p ? '<p class="gl-f"><b>헷갈리는 짝</b> ' + p.p + "</p>" : "");
+function sameOf(gid, pid) {   // 같은 문법이 나오는 다른 문장: 앞에서 외운 것(가까운 것부터) → 뒤에 나올 것, 2개까지
+  const u = GP[pid].u, i = u.indexOf(gid), out = [];
+  for (let k = i - 1; k >= 0 && out.length < 2; k--) out.push(u[k]);
+  for (let k = i + 1; k < u.length && out.length < 2; k++) out.push(u[k]);
+  return out;
+}
+function glBody(gid) {
+  const g = GL[gid];
+  let h = "";
+  const ps = g.g.filter(x => GP[x[0]]);
+  if (ps.length) {
+    h += '<p class="gl-h">문법</p>' + ps.map(x => {
+      const p = GP[x[0]], first = p.u[0] === gid;
+      return '<div class="gl-p"><p class="gl-n ja">' + p.n + '</p><p class="gl-t">' + x[1] + "</p>" +
+        (first ? gpMore(p) : '<details class="gl-1"><summary>처음 나온 문장으로</summary><p class="gl-ex ja">' + SE[p.u[0]].html + '</p><p class="gl-exk">' + esc(SE[p.u[0]].ko) + "</p>" + gpMore(p) + "</details>") + "</div>";
+    }).join("");
+  }
+  if (g.w.length) h += '<p class="gl-h">단어</p><ul class="gl-w">' + g.w.map(w => '<li><span class="ja gl-wj">' + w[0] + (w[4] ? '<span class="gl-k">〔' + w[4] + "〕</span>" : "") + "</span> " + esc(w[1]) +
+    (w[2] ? ' <span class="gl-hj">' + esc(w[2]) + "</span>" : "") + (w[3] ? '<span class="gl-note"> · ' + w[3] + "</span>" : "") + (w[5].length ? " " + w[5].map(m => '<span class="gl-m">' + esc(m) + "</span>").join("") : "") + "</li>").join("") + "</ul>";
+  if (g.care) h += '<p class="gl-h">쓸 때 조심</p><p class="gl-t">' + g.care + "</p>";
+  const same = ps.map(x => [x[0], sameOf(gid, x[0])]).filter(x => x[1].length);
+  if (same.length) h += '<p class="gl-h">같은 문법</p>' + same.map(x => '<div class="gl-s"><p class="gl-n ja">' + GP[x[0]].n + "</p>" +
+    x[1].map(o => '<p class="gl-ex ja">' + SE[o].html + '</p><p class="gl-exk">' + esc(SE[o].ko) + "</p>").join("") + "</div>").join("");
+  return h;
+}
+function glossHtml(sid, open) {   // open: 끊어 읽기를 늘 보이게(보기 단계 · 단위 화면). 아니면 '풀이'를 눌러야 보임(답을 본 뒤에만 부름)
+  const gid = glId(sid);
+  if (!gid) return "";
+  const g = GL[gid], n = g.g.filter(x => GP[x[0]]).length;
+  const sm = [n ? "문법 " + n : "", g.w.length ? "단어 " + g.w.length : "", g.care ? "쓸 때 조심" : ""].filter(Boolean).join(" · ");
+  const sum = '<summary>' + (open ? "풀이" : "풀이 · 끊어 읽기") + (sm ? ' <span class="gl-sm">' + sm + "</span>" : "") + "</summary>";
+  return '<div class="gl">' + (open ? chunkLine(g) : "") + '<details class="glx">' + sum + (open ? "" : chunkLine(g)) + glBody(gid) + "</details></div>";
+}
+function czLine(sid, c) {   // 빈칸을 틀렸을 때: 그 빈칸의 문법 한 줄
+  const gid = glId(sid), g = gid && GL[gid];
+  return g && g.cz[c] ? '<p class="gl-cz">' + g.cz[c] + "</p>" : "";
 }
 function vocHtml(s) {   // 단어장(bjt-words)에 있는 낱말: 누르면 읽기와 뜻
   const ids = (s.voc || []).filter(id => VOC[id]);
@@ -723,7 +766,8 @@ V.cloze = function (st) {
   let h = '<p class="inst">빈칸에 들어갈 말을 고르세요.</p><p class="jbig ja">' + c.pre + '<span class="blank' + (picked ? " fill" : "") + '">' + (picked ? c.opts[0] : "　") + "</span>" + c.post +
     '</p><p class="ko sub">' + esc(s.ko) + '</p><div class="opts">' +
     st.o.map(i => '<button class="opt ja' + (picked ? (i === 0 ? " ok" : i === st.pick ? " bad" : " dim") : "") + '" data-act="opt" data-i="' + i + '"' + (picked ? " disabled" : "") + ">" + c.opts[i] + "</button>").join("") + "</div>";
-  if (picked) h += '<div class="fb"><span class="mark' + (st.pick === 0 ? "" : " bad") + '">' + (st.pick === 0 ? "○ 정답" : "✕ 오답") + "</span>" + playBtn([s.au], "문장 듣기") + "</div>";
+  if (picked) h += '<div class="fb"><span class="mark' + (st.pick === 0 ? "" : " bad") + '">' + (st.pick === 0 ? "○ 정답" : "✕ 오답") + "</span>" + playBtn([s.au], "문장 듣기") +
+    (st.pick === 0 ? "" : czLine(st.s, st.c)) + glossHtml(st.s, false) + "</div>";
   return {body: h, bar: picked ? B("next", "다음", "primary") : ""};
 };
 V.order = function (st) {
@@ -732,7 +776,7 @@ V.order = function (st) {
   let h = '<p class="inst">조각을 순서대로 눌러 문장을 만드세요.</p><p class="ko">' + esc(s.ko) + '</p><div class="built">' + st.built.map(i => chip(i, "chip-del")).join("") +
     '</div><div class="pool">' + st.perm.filter(i => st.built.indexOf(i) < 0).map(i => chip(i, "chip-add")).join("") + "</div>";
   if (st.chk) {
-    h += '<div class="fb"><span class="mark' + (st.res ? "" : " bad") + '">' + (st.res ? "○ 정답" : "✕ 오답") + "</span>" + playBtn([s.au], "문장 듣기") + '<p class="jmid ja" style="margin-top:10px">' + s.html + "</p></div>";
+    h += '<div class="fb"><span class="mark' + (st.res ? "" : " bad") + '">' + (st.res ? "○ 정답" : "✕ 오답") + "</span>" + playBtn([s.au], "문장 듣기") + '<p class="jmid ja" style="margin-top:10px">' + s.html + "</p>" + glossHtml(st.s, !st.res) + "</div>";
     return {body: h, bar: B("next", "다음", "primary")};
   }
   return {body: h, bar: B("o-clear", "다시", "narrow") + B("o-check", "확인", "primary", st.built.length === ch.length ? "" : " disabled")};
@@ -743,7 +787,7 @@ V.recall = function (st) {
     (s.when ? '<p class="eyebrow">' + esc(s.when) + "</p>" : "") + '<p class="ko">' + esc(s.ko) + "</p>";
   if (st.hint && !st.shown) h += '<p class="hint">첫머리</p><p class="jmid ja">' + (s.chunks.length ? s.chunks[0].h : esc(s.kana.slice(0, 4))) + "…</p>";
   if (!st.shown) return {body: h, bar: (st.hint ? "" : B("r-hint", "힌트", "narrow")) + B("r-show", "정답 보기", "primary")};
-  h += '<div class="reveal"><p class="jbig ja">' + s.html + "</p>" + (wr ? '<p class="small" style="margin-top:10px">한자를 히라가나로 썼어도 문장이 맞으면 맞음이에요.</p>' : "") + "</div>";
+  h += '<div class="reveal"><p class="jbig ja">' + s.html + "</p>" + (wr ? '<p class="small" style="margin-top:10px">한자를 히라가나로 썼어도 문장이 맞으면 맞음이에요.</p>' : "") + glossHtml(st.s, false) + "</div>";
   return {body: h, bar: playBtn([s.au]).replace('class="play"', 'class="btn narrow"') + B("ng", "틀림", "ng") + B("ok", "맞음", "primary")};
 };
 V.speak = function (st) {
@@ -968,7 +1012,7 @@ function showFree() {
 function showExam() {
   const em = D.units.filter(u => u.kind === "e");
   let h = topHome(true) + '<main class="wrap"><p class="eyebrow">시험 날 볼 것</p><h1>다섯 가지만</h1><ul class="checks"><li>1. 준비한 주제가 나오면, 첫 문장에서 주제에 바로 답해요. 그다음 블록, 마지막에 끝 문장.</li><li>2. 처음 보는 주제가 나오면: 비슷한 준비한 글이 있으면 첫 문장(필요하면 끝 문장이나 본문 한 문장도)만 바꿔 써요. 없으면 만능 작문으로 — 첫 문장 그대로 → 주제에 답하는 문장 세 개쯤 → 연결 문장 → 블록 2개 → 끝 문장. 못 짓겠으면 블록 ② → ① → ⑤.</li><li>3. 한자가 안 떠오르면 히라가나로 쓰고 멈추지 않아요.</li><li>4. 면접에서 못 알아들으면 다시 물어요. 아래 문장을 그대로 써요.</li><li>5. 처음 듣는 질문은 가장 가까운 준비한 답으로 돌려 말해요. 결론 한 문장, 이유 한 문장이면 돼요. 앞에서 한 말과 같으면 「先ほども言いましたが、」를 붙여요.</li></ul>';
-  em.forEach(u => { h += '<h2 class="sec-h">' + esc(u.ko) + "</h2>" + u.s.map(s => sentRow(s)).join(""); });
+  em.forEach(u => { h += '<h2 class="sec-h">' + esc(u.ko) + "</h2>" + u.s.map(s => sentRow(s, false, false, true)).join(""); });
   h += '<h2 class="sec-h">블록의 첫 문장</h2>' + BLOCKS.map(u => '<div class="sent"><span class="role">' + esc(utitle(u)) + '</span><div class="row"><p class="jmid ja">' + SE[u.s[0]].html + "</p>" + playBtn([SE[u.s[0]].au]) + "</div></div>").join("");
   app.innerHTML = h + "</main>";
 }

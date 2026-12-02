@@ -1,8 +1,9 @@
 /* 작문·면접 드릴 — 앱 자동 시험.
-   node src/tests/run.cjs [site 폴더] [all|course|resume|layout|audio]
+   node src/tests/run.cjs [site 폴더] [all|course|resume|layout|gloss|audio]
    - course : 날짜표대로 12/6부터 날짜를 넘기며 매일 '오늘 할 것'을 끝까지 자동 풀이 + 하루·이틀 밀린 경우
    - resume : 풀다가 새로고침 → 같은 자리 / 진도 코드 내보내기 → 다른 브라우저에서 가져오기
    - layout : 아이패드 가로·세로·폰에서 모든 화면 종류의 가로 넘침·버튼 보임 검사 + 화면 사진
+   - gloss  : 풀이(끊어 읽기 · 문법 · 단어) 자료 검사, 단계마다 답을 보기 전에는 안 보이고 틀리면 한 줄이 보이는지, 다 펼쳐도 넘침·겹침 없음
    - audio  : 음성 파일 누락 0, 실제 재생 */
 const path = require("path"), fs = require("fs"), http = require("http");
 const gl = require("child_process").execSync("npm root -g").toString().trim();
@@ -40,7 +41,10 @@ function solverSrc() {
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const q = s => document.querySelector(s);
     const click = s => { const el = typeof s === "string" ? q(s) : s; if (!el) throw new Error("no element: " + s + " @ " + location.hash + " step=" + (q("main") && q("main").dataset.step)); if (el.disabled) throw new Error("disabled: " + s); el.click(); };
-    const log = {steps: 0, kinds: {}, overflow: [], sessions: [], barHidden: []};
+    const log = {steps: 0, kinds: {}, overflow: [], sessions: [], barHidden: [], gl: {n: 0, bad: []}};
+    const GLD = D.gl || {}, gid = s => (D.sents[s] && (D.sents[s].ref || s)), hasGl = s => !!GLD[gid(s)];
+    const glBad = (m) => { if (opt.gl) log.gl.bad.push(m + " @" + location.hash); };
+    const below = (a, b) => { const A = q(a), Bx = q(b); if (!A || !Bx) return true; return A.getBoundingClientRect().top >= Bx.getBoundingClientRect().bottom - 1; };
     const check = () => {
       const m = q("main"), k = m ? (m.dataset.step || location.hash) : "?";
       log.kinds[k] = (log.kinds[k] || 0) + 1;
@@ -53,17 +57,50 @@ function solverSrc() {
       check();
       log.steps++;
       switch (st.t) {
-        case "view": click('[data-act="pass"]'); break;
+        case "view": {
+          if (opt.gl) {
+            const u = U[st.u], want = u.s.filter(hasGl).length, got = document.querySelectorAll("main .sent .gl > .glc").length;
+            log.gl.n++; if (got !== want) glBad("보기 단계 끊어 읽기 " + got + "/" + want + " " + st.u);
+            document.querySelectorAll("main .sent").forEach(el => { const g = el.querySelector(".gl"), k = el.querySelector(".kr"); if (g && k && g.getBoundingClientRect().top < k.getBoundingClientRect().bottom - 1) glBad("풀이가 뜻 줄과 겹침 " + st.u); });
+          }
+          click('[data-act="pass"]'); break;
+        }
         case "hw": while (q('[data-act="hw-next"]')) click('[data-act="hw-next"]'); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
-        case "cloze": click('.opt[data-i="' + (wrong ? 1 : 0) + '"]'); check(); click('.bar [data-act="next"]'); break;
+        case "cloze": {
+          if (opt.gl && q("main .gl, main .gl-cz")) glBad("빈칸: 고르기 전에 풀이가 보임 " + st.s);
+          click('.opt[data-i="' + (wrong ? 1 : 0) + '"]'); check();
+          if (opt.gl && hasGl(st.s)) {
+            log.gl.n++;
+            const cz = (GLD[gid(st.s)].cz || [])[st.c];
+            if (wrong && cz && !q("main .gl-cz")) glBad("빈칸을 틀렸는데 한 줄이 없음 " + st.s);
+            if (!wrong && q("main .gl-cz")) glBad("빈칸을 맞혔는데 한 줄이 보임 " + st.s);
+            if (!q("main .fb .glx")) glBad("빈칸: 고른 뒤 풀이 버튼 없음 " + st.s);
+            if (!below("main .gl-cz", "main .opts")) glBad("빈칸: 한 줄이 보기와 겹침 " + st.s);
+          }
+          click('.bar [data-act="next"]'); break;
+        }
         case "order": {
           const n = D.sents[st.s].chunks.length, idx = Array.from({length: n}, (_, i) => i);
           if (wrong) idx.reverse();
+          if (opt.gl && q("main .gl")) glBad("어순: 확인 전에 풀이가 보임 " + st.s);
           idx.forEach(i => click('.pool .chip[data-i="' + i + '"]'));
-          click('[data-act="o-check"]'); check(); click('.bar [data-act="next"]'); break;
+          click('[data-act="o-check"]'); check();
+          if (opt.gl && hasGl(st.s)) {
+            log.gl.n++;
+            const res = A.S().sess.steps[A.S().sess.pos].res;
+            if (!res && !q("main .fb .gl > .glc")) glBad("어순을 틀렸는데 끊어 읽기 줄이 없음 " + st.s);
+            if (!q("main .fb .glx")) glBad("어순: 확인 뒤 풀이 버튼 없음 " + st.s);
+          }
+          click('.bar [data-act="next"]'); break;
         }
-        case "recall": if (rnd() < 0.3 && q('[data-act="r-hint"]')) click('[data-act="r-hint"]'); click('[data-act="r-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
-        case "speak": if (rnd() < 0.3) click('[data-act="q-show"]'); click('[data-act="s-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
+        case "recall": if (rnd() < 0.3 && q('[data-act="r-hint"]')) click('[data-act="r-hint"]');
+          if (opt.gl && q("main .gl")) glBad("떠올리기: 정답 보기 전에 풀이가 보임 " + st.s);
+          click('[data-act="r-show"]'); check();
+          if (opt.gl && hasGl(st.s)) { log.gl.n++; if (!q("main .reveal .glx")) glBad("떠올리기: 정답 뒤 풀이 버튼 없음 " + st.s); }
+          click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
+        case "speak": if (rnd() < 0.3) click('[data-act="q-show"]');
+          if (opt.gl && q("main .gl")) glBad("질문 답하기: 정답 보기 전에 풀이가 보임 " + st.u);
+          click('[data-act="s-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         case "pick": {
           const u = U[st.u];
           const want = wrong ? D.units.filter(x => x.kind === "b" && u.blocks.indexOf(x.id) < 0).slice(0, u.blocks.length).map(x => x.id) : u.blocks;
@@ -73,7 +110,9 @@ function solverSrc() {
         case "essay": if (st.timed) { click('[data-act="e-start"]'); check(); } click('[data-act="e-done"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         case "mockq": click('[data-act="pass"]'); break;
         case "mockend": if (wrong) click('[data-act="m-flag"]'); click('[data-act="m-fin"]'); break;
-        case "qa": if (rnd() < 0.3 && q('[data-act="q-show"]')) click('[data-act="q-show"]'); click('[data-act="qa-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
+        case "qa": if (rnd() < 0.3 && q('[data-act="q-show"]')) click('[data-act="q-show"]');
+          if (opt.gl && q("main .gl")) glBad("예상 질문: 답 보기 전에 풀이가 보임 " + st.q);
+          click('[data-act="qa-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         case "unseen": click('[data-act="un-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         default: throw new Error("unknown step " + st.t);
       }
@@ -337,10 +376,11 @@ async function testQ(browser, url, lateState) {
   ok(/다른 것 1개/.test(out) && /\[.+\]/.test(out), "사실 확인 · 표시한 것만 글로 뽑힘", out.slice(0, 80));
   await page.goto(url + "#/log", {waitUntil: "load"}); await page.waitForTimeout(150);
   ok(await page.evaluate(() => /기록/.test(document.querySelector("h1").textContent) && document.querySelectorAll(".rowl").length >= 8), "기록 화면이 열림");
-  // 단어장 낱말 칩
+  // 낱말: 풀이가 있는 문장은 풀이 안의 '단어' 칸(단어장 표시 포함)으로 합침. 풀이가 없는 문장에만 옛 단어장 칩
   await page.goto(url + "#/u/b1", {waitUntil: "load"}); await page.waitForTimeout(150);
+  const wl = await page.evaluate(() => { const d = document.querySelector("details.glx"); if (d) d.open = true; return {n: document.querySelectorAll(".gl-w li").length, m: document.querySelectorAll(".gl-w .gl-m").length}; });
+  ok(wl.n > 0 && wl.m > 0, "문장 풀이에 단어 칸(단어장 표시)이 나옴", JSON.stringify(wl));
   const chip = await page.$(".vc");
-  ok(!!chip, "문장 아래에 단어장 낱말이 나옴");
   if (chip) { await chip.click(); ok(await page.evaluate(() => (document.querySelector(".vd").textContent || "").length > 3), "단어장 낱말을 누르면 읽기와 뜻이 나옴"); }
   ok(errs.length === 0, "예상 질문·사실 확인·기록 · 스크립트 오류 0", errs.slice(0, 3).join(" | "));
   await ctx.close();
@@ -373,6 +413,65 @@ async function testLayout(browser, name, url, lateState) {
       ok(lg.barHidden.length === 0, name + " " + label + " · 12/8 아래 버튼이 화면 안에 있음", [...new Set(lg.barHidden)].join(","));
       ok(["essay", "mockq", "mockend", "pick", "qa", "unseen"].every(k => lg.kinds[k] > 0), name + " " + label + " · 12/8에 통째 쓰기·모의·블록 고르기·예상 질문·처음 보는 주제 화면이 나옴", JSON.stringify(lg.kinds));
       ok(b.errs.length === 0, name + " " + label + " · 12/8 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+      await b.ctx.close();
+    }
+  }
+}
+
+async function testGloss(browser, name, url, lateState) {
+  // 풀이: 자료 · 화면(아이패드 가로·세로, 폰) · 단계마다 보이는 때(답을 보기 전에는 안 보임)
+  const a0 = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
+  const info = await a0.page.evaluate(() => {
+    const A = window.__sakubun, D = A.D, gl = D.gl || {}, gp = D.gp || {};
+    const g = s => D.sents[s].ref || s;
+    const dayOf = {};
+    // 날짜표대로 처음 외우는 날(빌드와 같은 규칙)
+    const rest = {}; ["b", "t", "i", "e"].forEach(k => { rest[k] = D.order.filter(x => D.units.find(u => u.id === x).kind === k); });
+    Object.keys(D.days).sort().forEach(d => ["b", "t", "i", "e"].forEach(k => { const n = D.days[d][k] || 0; rest[k].splice(0, n).forEach(id => { dayOf[id] = d; }); }));
+    const sents = []; D.units.forEach(u => u.s.forEach(s => sents.push([dayOf[u.id], s])));
+    const miss = d => sents.filter(x => x[0] <= d && !gl[g(x[1])]).map(x => x[1]);
+    const badCz = Object.keys(gl).filter(k => gl[k].cz.length && gl[k].cz.length !== D.sents[k].cloze.length);
+    const badC = Object.keys(gl).filter(k => D.sents[k].chunks.length && gl[k].c.length !== D.sents[k].chunks.length);
+    const badP = Object.keys(gl).filter(k => gl[k].g.some(x => !gp[x[0]] || gp[x[0]].u.indexOf(k) < 0));
+    return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss("2026-12-07"), missAll: miss("2026-12-12"), badCz, badC, badP};
+  });
+  ok(info.miss7.length === 0, name + " · 풀이: 12/6·12/7에 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
+  ok(info.badCz.length === 0 && info.badC.length === 0 && info.badP.length === 0, name + " · 풀이 자료: 빈칸 한 줄 수 · 끊어 읽기 조각 수 · 문법 포인트가 맞음", JSON.stringify([info.badCz, info.badC, info.badP]));
+  console.log("  풀이 " + info.n + "문장 · 문법 포인트 " + info.np + (info.missAll.length ? " · 풀이 없는 문장 " + info.missAll.length : ""));
+  await a0.ctx.close();
+  const sizes = [["ipad-land", 1180, 820], ["ipad-port", 820, 1180], ["phone", 390, 844]];
+  for (const [label, w, h] of sizes) {
+    const a = await newPage(browser, {width: w, height: h}, url, START + "T10:00:00");
+    // 단위 화면: 풀이를 전부 펼쳐도 넘침 없음 · 문장·뜻 줄 아래에 있음
+    for (const r of ["#/u/b1", "#/u/i1", "#/u/i13", "#/u/e1", "#/u/t7", "#/u/t5", "#/u/i5"]) {
+      await a.page.goto(url + r, {waitUntil: "load"});
+      await a.page.waitForFunction(h => location.hash === h && document.querySelector("main .sent .gl"), r, {timeout: 8000}).catch(() => {});   // 웹킷은 # 만 바뀐 이동을 늦게 그림
+      const res = await a.page.evaluate(() => {
+        document.querySelectorAll("details.glx, details.gl-1").forEach(d => { d.open = true; });
+        const over = document.documentElement.scrollWidth > window.innerWidth + 1;
+        let overlap = 0, n = 0;
+        document.querySelectorAll("main .sent").forEach(el => { const g = el.querySelector(":scope > .gl"), k = el.querySelector(":scope > .kr"), row = el.querySelector(":scope > .row");
+          if (!g) return; n++; const t = g.getBoundingClientRect().top; if (t < k.getBoundingClientRect().bottom - 1 || t < row.getBoundingClientRect().bottom - 1) overlap++; });
+        const wide = [...document.querySelectorAll(".gl *")].filter(x => x.getBoundingClientRect().right > window.innerWidth + 1).length;
+        return {over, overlap, n, wide};
+      });
+      ok(!res.over && res.wide === 0, name + " " + label + " · " + r + " 풀이를 다 펼쳐도 가로 넘침 없음", JSON.stringify(res));
+      ok(res.n > 0 && res.overlap === 0, name + " " + label + " · " + r + " 풀이가 문장·뜻을 가리지 않음", JSON.stringify(res));
+    }
+    // 1일차를 풀면서 단계마다 검사(틀릴 확률 0.4: 틀린 때도 나오게)
+    await a.page.goto(url + "#/", {waitUntil: "load"});
+    await a.page.reload({waitUntil: "load"});   // 웹킷은 # 만 바뀐 이동을 늦게 처리할 때가 있어서 새로 엶
+    await a.page.waitForSelector("main h1");
+    const log = await a.page.evaluate(solverSrc(), {wrong: 0.4, seed: 3, gl: true});
+    ok(log.gl.n > 20 && log.gl.bad.length === 0, name + " " + label + " · 1일차 단계마다 풀이가 맞는 때에 보임(" + log.gl.n + "곳)", log.gl.bad.slice(0, 4).join(" | ") + " · 단계 " + log.steps + " · 세션 " + log.sessions.length + " · " + log.h1);
+    ok(log.overflow.length === 0, name + " " + label + " · 1일차(풀이 포함) 가로 넘침 없음", [...new Set(log.overflow)].join(","));
+    ok(a.errs.length === 0, name + " " + label + " · 풀이 화면 스크립트 오류 0", a.errs.slice(0, 3).join(" | "));
+    await a.ctx.close();
+    if (lateState && label !== "phone") {
+      const b = await newPage(browser, {width: w, height: h}, url, "2026-12-08T10:00:00", lateState);
+      const lg = await b.page.evaluate(solverSrc(), {wrong: 0.4, seed: 4, gl: true});
+      ok(lg.gl.bad.length === 0, name + " " + label + " · 12/8 단계마다 풀이가 맞는 때에 보임(" + lg.gl.n + "곳)", lg.gl.bad.slice(0, 4).join(" | "));
+      ok(b.errs.length === 0, name + " " + label + " · 12/8 풀이 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
       await b.ctx.close();
     }
   }
@@ -497,7 +596,7 @@ async function testSW(browser, name) {
     const browser = await launch();
     console.log("== " + name + " ==");
     let late = null;
-    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q") {
+    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss") {
       // 12/7까지 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
       const c = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
       await runDays(c.page, dayList(START, "2026-12-07"), 0.1, 11);
@@ -516,6 +615,7 @@ async function testSW(browser, name) {
     if (WHAT === "all" || WHAT === "resume") await testResume(browser, url);
     if (WHAT === "all" || WHAT === "q") await testQ(browser, url, late);
     if (WHAT === "all" || WHAT === "layout") await testLayout(browser, name, url, late);
+    if (WHAT === "all" || WHAT === "gloss") await testGloss(browser, name, url, late);
     if (WHAT === "shots") await shots(browser, name, url, late);
     if (WHAT === "all" || WHAT === "audio") await testAudio(browser, url);
     if (WHAT === "all" || WHAT === "sw") await testSW(browser, name);

@@ -176,6 +176,41 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 .vc[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
 .voc .vd{flex-basis:100%;font-size:15px;color:var(--ink-2)}
 .voc .vd:empty{display:none}
+/* 풀이: 끊어 읽기 · 문법 · 단어 */
+.gl{margin-top:10px}
+.glc{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+.ck{display:inline-flex;flex-direction:column;max-width:100%;padding:4px 9px 5px;border:1px solid var(--line)}
+.ck .cj{font-size:17px;line-height:1.95}
+.ck .cm{font-size:12.5px;line-height:1.45;color:var(--ink-3)}
+.glx{margin-top:6px}
+.glx>summary,.gl-1>summary{list-style:none;cursor:pointer}
+.glx>summary::-webkit-details-marker,.gl-1>summary::-webkit-details-marker{display:none}
+.glx>summary{display:flex;align-items:center;gap:8px;min-height:44px;font:500 14.5px/1.35 var(--f-ko);color:var(--ink)}
+.glx>summary::before,.gl-1>summary::before{content:"+";display:inline-block;width:1em;font-family:var(--f-num);color:var(--ink-3)}
+.glx[open]>summary::before,.gl-1[open]>summary::before{content:"−"}
+.gl-sm{font-weight:400;font-size:13px;color:var(--ink-3)}
+.glx[open]{padding-bottom:6px}
+.glx[open]>.glc{margin-bottom:8px}
+.gl-h{margin:14px 0 4px;font:600 12.5px/1.4 var(--f-ko);letter-spacing:.06em;color:var(--ink-3)}
+.gl-p,.gl-s{padding:6px 0 8px;border-top:1px solid var(--line)}
+.gl-n{font-size:16px;font-weight:700;line-height:1.9}
+.gl-t{font-size:15.5px;line-height:1.9;color:var(--ink)}
+.gl-f{margin-top:2px;font-size:14.5px;line-height:1.9;color:var(--ink-2)}
+.gl-f b{font-weight:600;color:var(--ink-3)}
+.gl-1>summary{display:inline-flex;align-items:center;min-height:40px;font-size:14px;color:var(--ink-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.gl-1[open]{padding:4px 0 2px 12px;border-left:2px solid var(--line)}
+.gl-ex{font-size:16px;line-height:2}
+.gl-exk{font-size:13.5px;line-height:1.5;color:var(--ink-3)}
+.gl-w{margin:0;padding:0;list-style:none}
+.gl-w li{padding:3px 0;font-size:15px;line-height:1.9;border-top:1px solid var(--line)}
+.gl-wj{font-size:17px}
+.gl-k{margin-left:2px;font-size:15px;color:var(--ink-2)}
+.gl-hj{color:var(--ink-3);font-size:14px}
+.gl-hj::before{content:"한자음 "}
+.gl-note{color:var(--ink-2);font-size:14px}
+.gl-m{display:inline-block;margin-left:4px;padding:0 5px;border:1px solid var(--line);font:500 11.5px/1.6 var(--f-ko);color:var(--ink-3);vertical-align:2px}
+.gl-cz{margin-top:12px;padding:10px 12px;background:var(--soft);font-size:15.5px;line-height:1.95}
+.gl .ja rt,.gl-cz .ja rt{font-size:.55em}
 .meter.m5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .meter a{text-decoration-color:var(--line)}
 .qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
@@ -218,8 +253,8 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 </head>
 <body>
 <div id="app"><p style="padding:40px 20px;color:#6E6E6E">여는 중…</p></div>
-<script src="data.js?v=154b974472"></script>
-<script src="app.js?v=154b974472"></script>
+<script src="data.js?v=1965ee5d90"></script>
+<script src="app.js?v=1965ee5d90"></script>
 <script>
 if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
