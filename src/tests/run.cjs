@@ -112,7 +112,10 @@ function solverSrc() {
         case "mockend": if (wrong) click('[data-act="m-flag"]'); click('[data-act="m-fin"]'); break;
         case "qa": if (rnd() < 0.3 && q('[data-act="q-show"]')) click('[data-act="q-show"]');
           if (opt.gl && q("main .gl")) glBad("예상 질문: 답 보기 전에 풀이가 보임 " + st.q);
-          click('[data-act="qa-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
+          if (opt.gl && q("main .glq") && !q("main .qbox .jmid")) glBad("예상 질문: 질문 글자를 안 봤는데 질문 낱말이 보임 " + st.q);
+          click('[data-act="qa-show"]'); check();
+          if (opt.gl) { const qq = (D.qs || []).find(x => x.id === st.q); log.gl.n++; if (qq && (D.qw || {})[qq.plain] && !q("main .qbox .glq")) glBad("예상 질문: 답을 본 뒤 질문 낱말이 없음 " + st.q); }
+          click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         case "unseen": click('[data-act="un-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         default: throw new Error("unknown step " + st.t);
       }
@@ -433,11 +436,14 @@ async function testGloss(browser, name, url, lateState) {
     const badCz = Object.keys(gl).filter(k => gl[k].cz.length && gl[k].cz.length !== D.sents[k].cloze.length);
     const badC = Object.keys(gl).filter(k => D.sents[k].chunks.length && gl[k].c.length !== D.sents[k].chunks.length);
     const badP = Object.keys(gl).filter(k => gl[k].g.some(x => !gp[x[0]] || gp[x[0]].u.indexOf(k) < 0));
-    return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss("2026-12-07"), missAll: miss("2026-12-12"), badCz, badC, badP};
+    const qw = D.qw || {}, qplain = (D.qs || []).map(q => q.plain).concat(D.units.filter(u => u.q).map(u => u.q.plain));
+    const qwMiss = qplain.filter(p => !qw[p]);
+    return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss("2026-12-07"), missAll: miss("2026-12-12"), badCz, badC, badP, nqw: Object.keys(qw).length, qwMiss};
   });
   ok(info.miss7.length === 0, name + " · 풀이: 12/6·12/7에 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
   ok(info.badCz.length === 0 && info.badC.length === 0 && info.badP.length === 0, name + " · 풀이 자료: 빈칸 한 줄 수 · 끊어 읽기 조각 수 · 문법 포인트가 맞음", JSON.stringify([info.badCz, info.badC, info.badP]));
-  console.log("  풀이 " + info.n + "문장 · 문법 포인트 " + info.np + (info.missAll.length ? " · 풀이 없는 문장 " + info.missAll.length : ""));
+  ok(info.qwMiss.length === 0, name + " · 질문 낱말: 질문(예상 질문 + 단위의 질문) 전부에 있음", info.qwMiss.slice(0, 5).join(" | "));
+  console.log("  풀이 " + info.n + "문장 · 문법 포인트 " + info.np + " · 질문 낱말 " + info.nqw + (info.missAll.length ? " · 풀이 없는 문장 " + info.missAll.length : ""));
   await a0.ctx.close();
   const sizes = [["ipad-land", 1180, 820], ["ipad-port", 820, 1180], ["phone", 390, 844]];
   for (const [label, w, h] of sizes) {
@@ -452,7 +458,7 @@ async function testGloss(browser, name, url, lateState) {
         let overlap = 0, n = 0;
         document.querySelectorAll("main .sent").forEach(el => { const g = el.querySelector(":scope > .gl"), k = el.querySelector(":scope > .kr"), row = el.querySelector(":scope > .row");
           if (!g) return; n++; const t = g.getBoundingClientRect().top; if (t < k.getBoundingClientRect().bottom - 1 || t < row.getBoundingClientRect().bottom - 1) overlap++; });
-        const wide = [...document.querySelectorAll(".gl *")].filter(x => x.getBoundingClientRect().right > window.innerWidth + 1).length;
+        const wide = [...document.querySelectorAll(".gl *, .glq *")].filter(x => x.getBoundingClientRect().right > window.innerWidth + 1).length;
         return {over, overlap, n, wide};
       });
       ok(!res.over && res.wide === 0, name + " " + label + " · " + r + " 풀이를 다 펼쳐도 가로 넘침 없음", JSON.stringify(res));

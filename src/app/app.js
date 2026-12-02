@@ -10,7 +10,7 @@ D.units.forEach(u => { U[u.id] = u; });
 D.words.forEach(w => { W[w.id] = w; });
 const BLOCKS = D.units.filter(u => u.kind === "b");
 const QS = D.qs || [], QI = {}, QKIDS = {}, UNS = D.unseen || [], UNI = {}, VOC = D.voc || {};
-const GL = D.gl || {}, GP = D.gp || {};   // 외울 문장 풀이(끊어 읽기 · 문법 · 단어)와 문법 포인트. 다시 쓰는 문장은 원래 문장의 풀이를 씀
+const GL = D.gl || {}, GP = D.gp || {}, QW = D.qw || {};   // 외울 문장 풀이(끊어 읽기 · 문법 · 단어)와 문법 포인트. 다시 쓰는 문장은 원래 문장의 풀이를 씀
 const QM = QS.filter(q => q.rel !== "var");   // 세는 질문 = 큰 질문 + 이어지는 꼬리 질문. 바꿔 묻는 말(≈)은 세지 않고 글로만 보여 줌
 QS.forEach(q => { QI[q.id] = q; if (q.par) (QKIDS[q.par] = QKIDS[q.par] || []).push(q.id); });
 /* 질문 묶음: 나올 확률이 높은 순서. 묶음 하나 = 큰 질문 + 거기서 이어지는 꼬리 질문 (c.q = 세는 질문만) */
@@ -490,8 +490,7 @@ function glBody(gid) {
         (first ? gpMore(p) : '<details class="gl-1"><summary>처음 나온 문장으로</summary><p class="gl-ex ja">' + SE[p.u[0]].html + '</p><p class="gl-exk">' + esc(SE[p.u[0]].ko) + "</p>" + gpMore(p) + "</details>") + "</div>";
     }).join("");
   }
-  if (g.w.length) h += '<p class="gl-h">단어</p><ul class="gl-w">' + g.w.map(w => '<li><span class="ja gl-wj">' + w[0] + (w[4] ? '<span class="gl-k">〔' + w[4] + "〕</span>" : "") + "</span> " + esc(w[1]) +
-    (w[2] ? ' <span class="gl-hj">' + esc(w[2]) + "</span>" : "") + (w[3] ? '<span class="gl-note"> · ' + w[3] + "</span>" : "") + (w[5].length ? " " + w[5].map(m => '<span class="gl-m">' + esc(m) + "</span>").join("") : "") + "</li>").join("") + "</ul>";
+  if (g.w.length) h += '<p class="gl-h">단어</p><ul class="gl-w">' + g.w.map(wordLi).join("") + "</ul>";
   if (g.care) h += '<p class="gl-h">쓸 때 조심</p><p class="gl-t">' + g.care + "</p>";
   const same = ps.map(x => [x[0], sameOf(gid, x[0])]).filter(x => x[1].length);
   if (same.length) h += '<p class="gl-h">같은 문법</p>' + same.map(x => '<div class="gl-s"><p class="gl-n ja">' + GP[x[0]].n + "</p>" +
@@ -505,6 +504,12 @@ function glossHtml(sid, open) {   // open: 끊어 읽기를 늘 보이게(보기
   const sm = [n ? "문법 " + n : "", g.w.length ? "단어 " + g.w.length : "", g.care ? "쓸 때 조심" : ""].filter(Boolean).join(" · ");
   const sum = '<summary>' + (open ? "풀이" : "풀이 · 끊어 읽기") + (sm ? ' <span class="gl-sm">' + sm + "</span>" : "") + "</summary>";
   return '<div class="gl">' + (open ? chunkLine(g) : "") + '<details class="glx">' + sum + (open ? "" : chunkLine(g)) + glBody(gid) + "</details></div>";
+}
+const wordLi = w => '<li><span class="ja gl-wj">' + w[0] + (w[4] ? '<span class="gl-k">〔' + w[4] + "〕</span>" : "") + "</span> " + esc(w[1]) +
+  (w[2] ? ' <span class="gl-hj">' + esc(w[2]) + "</span>" : "") + (w[3] ? '<span class="gl-note"> · ' + w[3] + "</span>" : "") + (w[5].length ? " " + w[5].map(m => '<span class="gl-m">' + esc(m) + "</span>").join("") : "") + "</li>";
+function qwHtml(q) {   // 질문 낱말: 질문 글이 보일 때만 부름
+  const ws = q && QW[q.plain];
+  return ws && ws.length ? '<details class="glx glq"><summary>질문 낱말 <span class="gl-sm">' + ws.length + "개</span></summary>" + '<ul class="gl-w">' + ws.map(wordLi).join("") + "</ul></details>" : "";
 }
 function czLine(sid, c) {   // 빈칸을 틀렸을 때: 그 빈칸의 문법 한 줄
   const gid = glId(sid), g = gid && GL[gid];
@@ -744,7 +749,7 @@ V.view = function (st) {
       '<ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul><p class=\"inst\" style=\"margin-top:18px\">이 주제의 첫 문장과 끝 문장" + (u.s.length > 2 ? ", 전용 문장" : "") + "을 외워요.</p>";
   } else if (u.q) {
     h += '<div class="qbox"><p class="eyebrow">면접에서는 이렇게 물어요</p><div class="sent" style="border:0;padding:0"><div class="row"><p class="jmid ja">' + u.q.html + "</p>" + playBtn([qau(u.q)]) +
-      '</div><p class="kr">' + esc(u.q.ko) + "</p></div></div>";
+      '</div><p class="kr">' + esc(u.q.ko) + "</p></div>" + qwHtml(u.q) + "</div>";
   } else {
     h += '<p class="inst">짧은 말이에요. 상황과 같이 외워요.</p>';
   }
@@ -793,7 +798,7 @@ V.recall = function (st) {
 V.speak = function (st) {
   const u = U[st.u];
   let h = '<p class="inst">질문을 듣고 소리 내어 답하세요.</p><div class="qbox">' + playBtn([qau(u.q)], "질문 듣기") +
-    (st.qshow || st.shown ? '<p class="jmid ja" style="margin-top:8px">' + u.q.html + '</p><p class="kr small">' + esc(u.q.ko) + "</p>" : ' <button class="btn ghost" data-act="q-show">질문 글자 보기</button>') + "</div>";
+    (st.qshow || st.shown ? '<p class="jmid ja" style="margin-top:8px">' + u.q.html + '</p><p class="kr small">' + esc(u.q.ko) + "</p>" + qwHtml(u.q) : ' <button class="btn ghost" data-act="q-show">질문 글자 보기</button>') + "</div>";
   if (!st.shown) return {body: h, bar: B("s-show", "정답 보기", "primary"), enter: [qau(u.q)]};
   h += '<p class="eyebrow">이렇게 답해요</p>' + u.say.map(s => sentRow(s, true)).join("");
   return {body: h, bar: playBtn(u.say.map(s => SE[s].au)).replace('class="play"', 'class="btn narrow"') + B("ng", "틀림", "ng") + B("ok", "맞음", "primary")};
@@ -847,7 +852,7 @@ V.mockend = function (st) {
 V.qa = function (st) {
   const q = QI[st.q];
   let h = '<p class="eyebrow">' + (st.st === "막힌 질문" ? "막힌 질문 " : "예상 질문 ") + st.k + " / " + st.n + " · " + esc(chLabel(q)) + qtags(q) + '</p><p class="inst">질문을 듣고 소리 내어 답하세요. 20초 안쪽으로.</p><div class="qbox">' + playBtn([qau(q)], "질문 듣기") +
-    (st.qshow || st.shown ? '<p class="jmid ja" style="margin-top:8px">' + q.html + '</p><p class="kr small">' + esc(q.ko) + "</p>" : ' <button class="btn ghost" data-act="q-show">질문 글자 보기</button>') + "</div>";
+    (st.qshow || st.shown ? '<p class="jmid ja" style="margin-top:8px">' + q.html + '</p><p class="kr small">' + esc(q.ko) + "</p>" + qwHtml(q) : ' <button class="btn ghost" data-act="q-show">질문 글자 보기</button>') + "</div>";
   if (!st.shown) return {body: h, bar: B("qa-show", "답 보기", "primary"), enter: [qau(q)]};
   h += '<p class="eyebrow">이렇게 답해요</p>' + ansHtml(q) + (q.note ? '<p class="hint">' + esc(q.note) + "</p>" : "");
   return {body: h, bar: playBtn(ansClips(q)).replace('class="play"', 'class="btn narrow"') + B("ng", "막혔음", "ng") + B("ok", "답했음", "primary")};
@@ -976,7 +981,7 @@ function showUnit(id) {
   let h = '<header class="top"><a class="tbtn" href="#/list">← 목록</a><span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>";
   if (u.kind === "t" && !u.fr) h += '<p class="lede ja" style="font-size:20px">' + u.ja + '</p><ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul>";
   if (u.fr) h += '<p class="lede">준비한 주제가 안 나왔을 때 쓰는 글이에요. 아무것도 못 짓겠으면 이대로 써요: ' + esc(comboText(u)) + " (" + u.n + "자 · 원고지 " + u.rows + "줄). 첫 문장은 「このテーマ」 그대로 써요. 주제에 답하는 문장을 지을 수 있으면: 첫 문장 → 내가 지은 세 문장쯤(첫째 문장에 주제의 말) → 연결 문장(옷·만들기와 이어지는 내 생각을 썼으면 ①, 그 밖에는 ②) → 블록 2개(고르기 어려우면 ② → ①) → 끝 문장.</p>";
-  if (u.q) h += '<div class="qbox" style="margin-top:18px"><div class="sent" style="border:0;padding:0"><div class="row"><p class="jmid ja">' + u.q.html + "</p>" + playBtn([qau(u.q)]) + '</div><p class="kr">' + esc(u.q.ko) + "</p></div></div>";
+  if (u.q) h += '<div class="qbox" style="margin-top:18px"><div class="sent" style="border:0;padding:0"><div class="row"><p class="jmid ja">' + u.q.html + "</p>" + playBtn([qau(u.q)]) + '</div><p class="kr">' + esc(u.q.ko) + "</p></div>" + qwHtml(u.q) + "</div>";
   h += '<div style="margin-top:18px">' + u.s.map(s => sentRow(s, false, true)).join("") + "</div>";
   if (u.kind === "t" && u.body.length) h += '<h2 class="sec-h">' + (u.fr ? "만능 작문 · 이대로 쓰면 되는 글" : "조립한 전체 글") + "</h2>" + essayHtml(u);
   const qs = QS.filter(q => unitsOfQ(q).indexOf(u.id) >= 0);
@@ -1066,7 +1071,7 @@ function showQOne(id) {
   let h = '<header class="top"><a class="tbtn" href="#/q">← 질문 전체</a><span class="top-sp"></span><span class="dchip">' + (QM.indexOf(q) >= 0 ? (QM.indexOf(q) + 1) + " / " + QM.length : "바꿔 묻는 말") + "</span>" + furiBtn() + '</header><main class="wrap run" data-step="qone"><p class="eyebrow">' +
     esc(chLabel(q)) + qtags(q) + " · " + (r.n ? qstat(id) + " (" + r.n + "번 해 봄)" : "아직 안 해 봄") + "</p>";
   if (q.par) h += '<p class="small" style="margin-bottom:10px">앞 질문: <a href="#/q/' + q.par + '">' + esc(QI[q.par].ko) + "</a></p>";
-  h += '<div class="qbox">' + playBtn([qau(q)], "질문 듣기") + (QV.qshow || QV.shown ? '<p class="jmid ja" style="margin-top:8px">' + q.html + '</p><p class="kr small">' + esc(q.ko) + "</p>" : ' <button class="btn ghost" data-act="qv-q">질문 글자 보기</button>') + "</div>";
+  h += '<div class="qbox">' + playBtn([qau(q)], "질문 듣기") + (QV.qshow || QV.shown ? '<p class="jmid ja" style="margin-top:8px">' + q.html + '</p><p class="kr small">' + esc(q.ko) + "</p>" + qwHtml(q) : ' <button class="btn ghost" data-act="qv-q">질문 글자 보기</button>') + "</div>";
   let barh;
   if (!QV.shown) { h += '<p class="inst">질문을 듣고 소리 내어 답한 다음에 답을 보세요.</p>'; barh = B("qv-show", "답 보기", "primary"); }
   else {

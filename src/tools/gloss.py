@@ -179,6 +179,82 @@ def dueum(syl):
     return chr(0xAC00 + ini * 588 + med * 28 + fin)
 
 
+def word_row(G, line, ctx, where0, wb, hand, HK):
+    """낱말 한 줄 "w|r|m|hj|note|k" → [w_html, 뜻, 한자음, 메모 html, 한자 표기 html, 표시들] (틀리면 None)."""
+    f = fields(line)
+    if len(f) < 3 or len(f) > 6:
+        G.err("%s: 낱말 칸 수가 틀림: %s" % (where0, line))
+        return None
+    f += [""] * (6 - len(f))
+    w, r, m, hj, note, k = f
+    where = "%s 낱말 %s" % (where0, w)
+    if re.search(r"[ァ-ヶ]", r):
+        G.err("%s: 읽기는 히라가나로" % where)
+    wh, parts = G.word_ruby(w, r, where)
+    kh = ""
+    if k:
+        if k == w:
+            G.err("%s: 한자 표기 칸이 낱말과 같음" % where)
+        kh, _ = G.word_ruby(k, r, where + " 한자")
+    # 사전 읽기와 맞춰 보기 + 문장(질문)의 후리가나와 맞춰 보기
+    if not LAT.search(w):
+        G.pairs.append((k or w, r, where))
+    for x, rr in parts:
+        t = cut(ctx.tk, ctx.plain, x)
+        if t and all(y[1] is not None or not need_read(y[0]) for y in t):
+            sr = "".join(y[1] if y[1] is not None else y[0] for y in t)
+            if hira(sr) != hira(rr):
+                G.warn("%s: 낱말 읽기 「%s」(%s) ≠ 문장의 후리가나(%s)" % (where, x, rr, sr))
+    # 한국 한자음(대조 자료가 있을 때만: 작업 폴더의 gloss.py 단독 검사)
+    kj = [c for c in (k or w) if KANJI.match(c)]
+    if hj and not kj:
+        G.err("%s: 한자가 없는 낱말에 한자음" % where)
+    if hj and HK:
+        syl = HANGUL.findall(hj)
+        if len(syl) != len(kj) or len(syl) != len(hj):
+            G.err("%s: 한자음 글자 수(%s)가 한자 수(%d)와 다름" % (where, hj, len(kj)))
+        else:
+            for i, (c, s_) in enumerate(zip(kj, syl)):
+                ref = HK.get(c)
+                if not ref:
+                    G.warn("%s: 한자 %s 의 음을 대조할 자료 없음(%s)" % (where, c, s_))
+                    continue
+                eum = [x.split()[-1] for x in re.split(r"[,/]", ref) if x.strip()]
+                okset = set(eum) | ({dueum(e) for e in eum} if i == 0 else set())
+                if s_ not in okset:
+                    G.err("%s: 한자음 %s 의 %s ≠ 자료(%s)" % (where, hj, s_, ref))
+    marks = sorted(wb.get((w, r), set()) | (wb.get((k, r), set()) if k else set()), key=lambda x: ("기본", "N3", "N2").index(x) if x in ("기본", "N3", "N2") else 9)
+    if (w, r) in hand or (k and (k, r) in hand):
+        marks.append("손글씨")
+    return [wh, m, hj, G.text(note, ctx, where) if note else "", kh, marks]
+
+
+def build_qw(qitems, QW, wordbank=None, hand=None, hanja=None, G=None):
+    """질문 낱말: qitems = {질문 id 또는 "u:단위": {"plain", "html"}} → {질문 글(plain): [낱말 줄, ...]}."""
+    G = G or Gloss()
+    wb = {}
+    for x in wordbank or []:
+        wb.setdefault((x["w"], hira(x["r"])), set()).update(x["s"])
+    hand = hand or set()
+    HK = (hanja or {}).get("kanji", {})
+    out = {}
+    for key, lines in QW.items():
+        q = qitems.get(key)
+        if not q:
+            G.err("질문 낱말: 없는 질문 %s" % key)
+            continue
+        ctx = Ctx(q)
+        rows = [r for r in (word_row(G, line, ctx, "질문 " + key, wb, hand, HK) for line in lines) if r]
+        if rows:
+            if q["plain"] in out and out[q["plain"]] != rows:
+                G.warn("질문 낱말: 같은 질문 글에 다른 목록 %s" % key)
+            out[q["plain"]] = rows
+    missing = [k for k, q in qitems.items() if q["plain"] not in out]
+    if missing:
+        G.warn("질문 낱말이 없는 질문 %d개: %s" % (len(missing), " ".join(missing[:12])))
+    return out, G
+
+
 def build(sents, seq, GL, GP, wordbank=None, hand=None, hanja=None):
     """sents: D.sents · seq: [(문장 id)] 날짜표 순서 · GL/GP: 풀이 원본 · wordbank: [{w,r,s}] · hand: {(w,r)} 손으로 쓸 낱말."""
     G = Gloss()
@@ -245,54 +321,7 @@ def build(sents, seq, GL, GP, wordbank=None, hand=None, hanja=None):
             out["g"].append([pid, G.text(here, ctx, "%s 문법 %s" % (gid, pid))])
             uses.setdefault(pid, []).append(gid)
         # ③ 단어
-        ws = []
-        for line in src["w"]:
-            f = fields(line)
-            if len(f) < 3 or len(f) > 6:
-                G.err("%s: 낱말 칸 수가 틀림: %s" % (gid, line))
-                continue
-            f += [""] * (6 - len(f))
-            w, r, m, hj, note, k = f
-            where = "%s 낱말 %s" % (gid, w)
-            if re.search(r"[ァ-ヶ]", r):
-                G.err("%s: 읽기는 히라가나로" % where)
-            wh, parts = G.word_ruby(w, r, where)
-            kh = ""
-            if k:
-                if k == w:
-                    G.err("%s: 한자 표기 칸이 낱말과 같음" % where)
-                kh, _ = G.word_ruby(k, r, where + " 한자")
-            # 사전 읽기와 맞춰 보기 + 문장의 후리가나와 맞춰 보기
-            if not LAT.search(w):
-                G.pairs.append((k or w, r, where))
-            for x, rr in parts:
-                t = cut(ctx.tk, ctx.plain, x)
-                if t and all(y[1] is not None or not need_read(y[0]) for y in t):
-                    sr = "".join(y[1] if y[1] is not None else y[0] for y in t)
-                    if hira(sr) != hira(rr):
-                        G.warn("%s: 낱말 읽기 「%s」(%s) ≠ 문장의 후리가나(%s)" % (where, x, rr, sr))
-            # 한국 한자음(대조 자료가 있을 때만: 작업 폴더의 gloss.py 단독 검사)
-            kj = [c for c in (k or w) if KANJI.match(c)]
-            if hj and not kj:
-                G.err("%s: 한자가 없는 낱말에 한자음" % where)
-            if hj and HK:
-                syl = HANGUL.findall(hj)
-                if len(syl) != len(kj) or len(syl) != len(hj):
-                    G.err("%s: 한자음 글자 수(%s)가 한자 수(%d)와 다름" % (where, hj, len(kj)))
-                else:
-                    for i, (c, s) in enumerate(zip(kj, syl)):
-                        ref = HK.get(c)
-                        if not ref:
-                            G.warn("%s: 한자 %s 의 음을 대조할 자료 없음(%s)" % (where, c, s))
-                            continue
-                        eum = [x.split()[-1] for x in re.split(r"[,/]", ref) if x.strip()]
-                        okset = set(eum) | ({dueum(e) for e in eum} if i == 0 else set())
-                        if s not in okset:
-                            G.err("%s: 한자음 %s 의 %s ≠ 자료(%s)" % (where, hj, s, ref))
-            marks = sorted(wb.get((w, r), set()) | (wb.get((k, r), set()) if k else set()), key=lambda x: ("기본", "N3", "N2").index(x) if x in ("기본", "N3", "N2") else 9)
-            if (w, r) in hand or (k and (k, r) in hand):
-                marks.append("손글씨")
-            ws.append([wh, m, hj, G.text(note, ctx, where) if note else "", kh, marks])
+        ws = [r for r in (word_row(G, line, ctx, gid, wb, hand, HK) for line in src["w"]) if r]
         out["w"] = ws
         # ④ 쓸 때 조심
         out["care"] = G.text(src["care"], ctx, gid + " 조심") if src["care"] else ""
@@ -387,6 +416,22 @@ def load_src():
     return GL, c4_gp.GP
 
 
+def load_qw():
+    sys.path.insert(0, os.path.join(SRC, "content"))
+    import c4_qw
+    return c4_qw.QW
+
+
+def q_items(D_qs, units):
+    """질문 낱말을 붙일 질문들: 질문 목록 + 단위의 질문(목록에 없는 것만 "u:단위")."""
+    items = {q["id"]: {"plain": q["plain"], "html": q["html"]} for q in D_qs}
+    have = {q["plain"] for q in D_qs}
+    for u in units:
+        if u.get("q") and u["q"]["plain"] not in have:
+            items["u:" + u["id"]] = {"plain": u["q"]["plain"], "html": u["q"]["html"]}
+    return items
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else os.path.join(ROOT, "site", "data.js")
     s = open(path, encoding="utf-8").read()
@@ -400,7 +445,8 @@ def main():
     if hj is None:
         print("  ※ 한자음 대조 자료가 없어서 한자음 검사는 건너뜀")
     gl, gp, G, unused, order = build(D["sents"], seq, GL, GP, wb, hand, hj)
-    print("풀이 문장 %d · 문법 포인트 %d(목록 %d, 안 쓰임 %d)" % (len(gl), len(gp), len(GP), len(unused)))
+    qw, G = build_qw(q_items(D["qs"], D["units"]), load_qw(), wb, hand, hj, G)
+    print("풀이 문장 %d · 문법 포인트 %d(목록 %d, 안 쓰임 %d) · 질문 낱말 %d" % (len(gl), len(gp), len(GP), len(unused), len(qw)))
     for e in G.errors:
         print("  ✕", e)
     for w in G.warns:
