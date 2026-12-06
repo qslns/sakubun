@@ -41,7 +41,7 @@ function solverSrc() {
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const q = s => document.querySelector(s);
     const click = s => { const el = typeof s === "string" ? q(s) : s; if (!el) throw new Error("no element: " + s + " @ " + location.hash + " step=" + (q("main") && q("main").dataset.step)); if (el.disabled) throw new Error("disabled: " + s); el.click(); };
-    const log = {steps: 0, kinds: {}, overflow: [], sessions: [], barHidden: [], gl: {n: 0, bad: []}};
+    const log = {steps: 0, kinds: {}, overflow: [], sessions: [], barHidden: [], gl: {n: 0, bad: []}, rv: {n: 0, bad: [], kinds: {}}};
     const GLD = D.gl || {}, gid = s => (D.sents[s] && (D.sents[s].ref || s)), hasGl = s => !!GLD[gid(s)];
     const glBad = (m) => { if (opt.gl) log.gl.bad.push(m + " @" + location.hash); };
     const below = (a, b) => { const A = q(a), Bx = q(b); if (!A || !Bx) return true; return A.getBoundingClientRect().top >= Bx.getBoundingClientRect().bottom - 1; };
@@ -52,9 +52,49 @@ function solverSrc() {
       const b = q(".bar .btn.primary");
       if (b && opt.checkBar) { const r = b.getBoundingClientRect(); if (r.width < 40 || r.left < 0 || r.right > window.innerWidth + 1) log.barHidden.push(k); }
     };
+    // 앞 문제 다시 보기: 1~3개 앞으로 갔다가, 막힌 버튼을 다 눌러 보고, 지금 문제로 돌아옴. 기록·자리가 그대로인지 봄.
+    const RVOK = /^(play|furi|strokes|voc|home|rv-back|rv-fwd|rv-now)$/;
+    const rvTrip = st => {
+      const pos = A.S().sess.pos, b = q('header.top [data-act="rv-back"]');
+      if (!b) { if (pos > 0) log.rv.bad.push("앞 문제 버튼 없음 pos=" + pos); return; }
+      if (pos === 0) { log.rv.bad.push("첫 문제인데 앞 문제 버튼이 있음"); return; }
+      const before = localStorage.getItem("sakubun-v6"), k = 1 + Math.floor(rnd() * Math.min(3, pos));
+      for (let i = 0; i < k; i++) click('header.top [data-act="rv-back"]');
+      const m = q("main.rv"), want = A.S().sess.steps[pos - k];
+      if (!m || m.dataset.rv !== String(k) || m.dataset.step !== want.t) log.rv.bad.push("다시 보기 화면이 아님 " + st.t + " k=" + k);
+      if (!q("main .rvnote")) log.rv.bad.push("다시 보기 안내 줄 없음");
+      const chip = q("header.top .dchip");
+      if (!chip || chip.textContent.indexOf((pos - k + 1) + " / ") !== 0) log.rv.bad.push("번호가 다시 보는 문제가 아님 " + (chip && chip.textContent));
+      check();
+      log.rv.n++; log.rv.kinds[want.t] = (log.rv.kinds[want.t] || 0) + 1;
+      if ((q("main") || {}).textContent.length < 20) log.rv.bad.push("다시 보기 내용이 비어 있음 " + want.t);
+      document.querySelectorAll("main [data-act]").forEach(el => { if (!RVOK.test(el.dataset.act)) el.click(); });
+      document.querySelectorAll(".bar [data-act]").forEach(el => { if (!/^rv-/.test(el.dataset.act)) log.rv.bad.push("아래 버튼에 다른 동작 " + el.dataset.act); });
+      if (localStorage.getItem("sakubun-v6") !== before) log.rv.bad.push("기록이 바뀜 " + want.t);
+      if (A.S().sess.pos !== pos) log.rv.bad.push("자리가 바뀜 " + want.t);
+      if (!q("main.rv")) log.rv.bad.push("막힌 버튼을 누르자 다시 보기에서 나감 " + want.t);
+      if (k > 1) { click('.bar [data-act="rv-fwd"]'); const m2 = q("main.rv"); if (!m2 || m2.dataset.rv !== String(k - 1)) log.rv.bad.push("다음 문제 버튼"); }
+      else if (q('.bar [data-act="rv-fwd"]')) log.rv.bad.push("바로 앞 문제인데 '다음 문제'가 있음");
+      click('.bar [data-act="rv-now"]');
+      if (q("main.rv") || q("main").dataset.step !== st.t || A.S().sess.pos !== pos) log.rv.bad.push("지금 문제로 안 돌아옴 " + st.t);
+      if (localStorage.getItem("sakubun-v6") !== before) log.rv.bad.push("돌아온 뒤 기록이 바뀜 " + st.t);
+    };
+    const rvDone = () => {   // 끝 화면에서 마지막 문제 다시 보기
+      const pos = A.S().sess.pos, before = localStorage.getItem("sakubun-v6");
+      if (!q('header.top [data-act="rv-back"]')) { log.rv.bad.push("끝 화면에 앞 문제 버튼 없음"); return; }
+      click('header.top [data-act="rv-back"]');
+      const m = q("main.rv"), want = A.S().sess.steps[pos - 1];
+      if (!m || m.dataset.step !== want.t) log.rv.bad.push("끝 화면에서 앞 문제로 안 감");
+      check(); log.rv.n++; log.rv.kinds[want.t] = (log.rv.kinds[want.t] || 0) + 1;
+      document.querySelectorAll("main [data-act]").forEach(el => { if (!RVOK.test(el.dataset.act)) el.click(); });
+      if (localStorage.getItem("sakubun-v6") !== before) log.rv.bad.push("끝 화면 다시 보기에서 기록이 바뀜 " + want.t);
+      click('.bar [data-act="rv-now"]');
+      if (q("main").dataset.step !== "done" || q("main.rv")) log.rv.bad.push("끝 화면으로 안 돌아옴");
+    };
     const stepOnce = () => {
       const S = A.S(), st = S.sess.steps[S.sess.pos], wrong = rnd() < (opt.wrong || 0);
       check();
+      if (opt.rv) rvTrip(st);
       log.steps++;
       switch (st.t) {
         case "view": {
@@ -126,7 +166,7 @@ function solverSrc() {
         const S = A.S();
         if (!S.sess) throw new Error("no session");
         const st = S.sess.steps[S.sess.pos];
-        if (st.t === "done") { check(); log.sessions.push({title: S.sess.title, n1: S.sess.n1, ok1: S.sess.ok1, len: S.sess.steps.length - 1}); return; }
+        if (st.t === "done") { check(); if (opt.rv && S.sess.pos > 0) rvDone(); log.sessions.push({title: S.sess.title, n1: S.sess.n1, ok1: S.sess.ok1, len: S.sess.steps.length - 1}); return; }
         stepOnce();
         if (++guard > 3000) throw new Error("끝나지 않는 세션: " + S.sess.title);
       }
@@ -421,6 +461,84 @@ async function testLayout(browser, name, url, lateState) {
   }
 }
 
+async function testBack(browser, name, url, lateState) {
+  // (1) 화면 뒤로: 지나온 화면으로, 보던 자리(스크롤)까지
+  const a = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");
+  const P = a.page;
+  const H = pg => pg.evaluate(() => location.hash || "#/");
+  const L = pg => pg.evaluate(() => { const b = document.querySelector('header.top [data-act="back"]'); return b ? b.textContent + (document.querySelector('header.top a.tbtn[href="#/"]') ? "+홈" : "") : null; });
+  const back = pg => pg.click('header.top [data-act="back"]');
+  await P.click('nav.links a[href="#/q"]');
+  ok(await H(P) === "#/q" && await L(P) === "← 홈", name + " 뒤로 · 홈에서 연 화면은 '← 홈'", await L(P));
+  const pick = await P.evaluate(() => {   // 목록 아래쪽에서, 외운 문장으로 답하는 질문(답 아래에 '외우는 곳' 고리가 생김)
+    const D = window.__sakubun.D, byId = {}; (D.qs || []).forEach(q => { byId[q.id] = q; });
+    const ls = [...document.querySelectorAll('main a.qc[href^="#/q/"]')], from = Math.floor(ls.length * 0.6);
+    const el = ls.slice(from).find(x => { const q = byId[x.getAttribute("href").slice(4)]; return q && (q.a || []).some(t => t.s && t.s.length); }) || ls[from];
+    el.scrollIntoView({block: "center"}); return {h: el.getAttribute("href"), y: Math.round(window.scrollY)};
+  });
+  await P.click('main a.qc[href="' + pick.h + '"]');
+  ok(await H(P) === pick.h && await L(P) === "← 뒤로+홈", name + " 뒤로 · 질문 화면은 '← 뒤로'와 '홈'", await L(P));
+  if (await P.$('[data-act="qv-show"]')) await P.click('[data-act="qv-show"]');
+  const ul = await P.$('main a[href^="#/u/"]');
+  ok(!!ul, name + " 뒤로 · 질문 화면에 '외우는 곳' 고리가 있음(시험용)");
+  if (ul) {
+    const uh = await ul.getAttribute("href"); await ul.click();
+    ok(await H(P) === uh && await L(P) === "← 뒤로+홈", name + " 뒤로 · 질문 → 외우는 곳", await H(P));
+    await back(P); ok(await H(P) === pick.h, name + " 뒤로 · 외우는 곳에서 뒤로 → 보던 질문", await H(P));
+  }
+  await back(P);
+  const y = await P.evaluate(() => Math.round(window.scrollY));
+  ok(await H(P) === "#/q" && Math.abs(y - pick.y) <= 60, name + " 뒤로 · 질문 전체로 돌아오면 보던 자리", y + " vs " + pick.y);
+  await back(P); ok(await H(P) === "#/", name + " 뒤로 · 질문 전체에서 뒤로 → 홈", await H(P));
+  // 브라우저의 뒤로와 섞어 써도 맞음
+  await P.click('nav.links a[href="#/q"]'); await P.click('main a.qc[href="' + pick.h + '"]');
+  await P.goBack(); await P.waitForFunction(() => location.hash === "#/q");
+  ok(await L(P) === "← 홈", name + " 뒤로 · 브라우저 뒤로 뒤에도 '← 홈'", await L(P));
+  await back(P); ok(await H(P) === "#/", name + " 뒤로 · 브라우저 뒤로 → 앱 뒤로 → 홈", await H(P));
+  // 목록 → 문장 화면 → 뒤로 → 목록 → 뒤로 → 홈, 새로고침해도 지나온 화면이 남음
+  await P.click('header.top a[href="#/list"]'); await P.click('main a[href="#/u/b2"]');
+  await P.reload({waitUntil: "load"});
+  ok(await H(P) === "#/u/b2" && await L(P) === "← 뒤로+홈", name + " 뒤로 · 새로고침 뒤에도 '← 뒤로'", await L(P));
+  await back(P); ok(await H(P) === "#/list", name + " 뒤로 · 새로고침 뒤 뒤로 → 목록", await H(P));
+  await back(P); ok(await H(P) === "#/", name + " 뒤로 · 목록에서 뒤로 → 홈", await H(P));
+  ok(a.errs.length === 0, name + " 뒤로 · 스크립트 오류 0", a.errs.slice(0, 3).join(" | "));
+  await a.ctx.close();
+  // 주소로 바로 연 화면: 위 화면으로
+  for (const [r, up] of [["#/u/b1", "#/list"], ["#/w/w001", "#/words"], ["#/q/A01", "#/q"], ["#/log", "#/"]]) {
+    const b = await newPage(browser, {width: 820, height: 1180}, url + r, START + "T10:00:00");
+    ok(await L(b.page) === (up === "#/" ? "← 홈" : "← 뒤로+홈"), name + " 뒤로 · " + r + "를 바로 열면 위 화면 쪽 버튼", await L(b.page));
+    await back(b.page); ok(await H(b.page) === up, name + " 뒤로 · " + r + " → " + up, await H(b.page));
+    if (up !== "#/") { await back(b.page); ok(await H(b.page) === "#/", name + " 뒤로 · " + up + " → 홈", await H(b.page)); }
+    ok(b.errs.length === 0, name + " 뒤로 · " + r + " 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+    await b.ctx.close();
+  }
+  // (2) 앞 문제 다시 보기: 첫 문제에는 없음 · 새로고침하면 지금 문제 · 하루 내내 문제마다 다시 보기를 해도 기록이 그대로
+  const c = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
+  await c.page.click('main [data-act="next"]');
+  ok(!(await c.page.$('header.top [data-act="rv-back"]')) && (await c.page.textContent('header.top [data-act="home"]')) === "← 홈", name + " 앞 문제 · 첫 문제에는 '← 홈'만");
+  await c.page.evaluate(() => { const q = s => document.querySelector(s); while (q('[data-act="hw-next"]')) q('[data-act="hw-next"]').click(); q('[data-act="ok"]').click(); });
+  ok(!!(await c.page.$('header.top [data-act="rv-back"]')) && (await c.page.textContent('header.top [data-act="home"]')) === "홈", name + " 앞 문제 · 둘째 문제부터 '← 앞 문제'와 '홈'");
+  const p0 = await c.page.evaluate(() => window.__sakubun.S().sess.pos);
+  await c.page.click('header.top [data-act="rv-back"]');
+  ok(await c.page.$("main.rv") !== null, name + " 앞 문제 · 누르면 다시 보기");
+  await c.page.reload({waitUntil: "load"});
+  ok(await c.page.$("main.rv") === null && await c.page.evaluate(() => window.__sakubun.S().sess.pos) === p0, name + " 앞 문제 · 다시 보는 중에 새로고침하면 지금 문제", String(p0));
+  ok(c.errs.length === 0, name + " 앞 문제 · 스크립트 오류 0", c.errs.slice(0, 3).join(" | "));
+  await c.ctx.close();
+  for (const [label, w, h, day, st] of [["12/6 아이패드", 820, 1180, START, null], ["12/6 폰", 390, 844, START, null], ["12/8 아이패드", 1180, 820, "2026-12-08", lateState]]) {
+    if (day !== START && !st) continue;
+    const d = await newPage(browser, {width: w, height: h}, url, day + "T10:00:00", st);
+    const lg = await d.page.evaluate(solverSrc(), {wrong: 0.2, seed: 13, rv: 1, checkBar: true});
+    ok(lg.rv.n > 30 && lg.rv.bad.length === 0, name + " 앞 문제 · " + label + " 문제마다 다시 보기 " + lg.rv.n + "번 · 기록·자리 그대로", lg.rv.bad.slice(0, 4).join(" | "));
+    ok(lg.overflow.length === 0, name + " 앞 문제 · " + label + " 가로 넘침 없음", [...new Set(lg.overflow)].join(","));
+    const need = ["view", "hw", "cloze", "order", "recall", "speak", "pick", "essay", "mockq", "mockend", "qa", "unseen"].filter(k => lg.kinds[k] > 0);
+    console.log("   · " + label + " 다시 보기 " + lg.rv.n + "번 " + JSON.stringify(lg.rv.kinds));
+    ok(need.length >= (day === START ? 4 : 9) && need.every(k => lg.rv.kinds[k] > 0), name + " 앞 문제 · " + label + " 나온 문제 종류를 모두 다시 봄", JSON.stringify(lg.rv.kinds));
+    ok(d.errs.length === 0, name + " 앞 문제 · " + label + " 스크립트 오류 0", d.errs.slice(0, 3).join(" | "));
+    await d.ctx.close();
+  }
+}
+
 async function testGloss(browser, name, url, lateState) {
   // 풀이: 자료 · 화면(아이패드 가로·세로, 폰) · 단계마다 보이는 때(답을 보기 전에는 안 보임)
   const a0 = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
@@ -602,7 +720,7 @@ async function testSW(browser, name) {
     const browser = await launch();
     console.log("== " + name + " ==");
     let late = null;
-    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss") {
+    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss" || WHAT === "back") {
       // 12/7까지 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
       const c = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
       await runDays(c.page, dayList(START, "2026-12-07"), 0.1, 11);
@@ -622,6 +740,7 @@ async function testSW(browser, name) {
     if (WHAT === "all" || WHAT === "q") await testQ(browser, url, late);
     if (WHAT === "all" || WHAT === "layout") await testLayout(browser, name, url, late);
     if (WHAT === "all" || WHAT === "gloss") await testGloss(browser, name, url, late);
+    if (WHAT === "all" || WHAT === "back") await testBack(browser, name, url, late);
     if (WHAT === "shots") await shots(browser, name, url, late);
     if (WHAT === "all" || WHAT === "audio") await testAudio(browser, url);
     if (WHAT === "all" || WHAT === "sw") await testSW(browser, name);

@@ -68,6 +68,8 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 .btn.wide{width:100%;min-height:58px;font-size:16.5px}
 .btn.ghost{min-height:44px;padding:0 6px;border-color:transparent;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:6px}
 .btn[disabled]{opacity:.35;cursor:not-allowed}
+.rvnote{margin:0 0 18px;padding:10px 14px;border-left:3px solid var(--ink-3);background:var(--soft);color:var(--ink-2);font:500 14.5px/1.55 var(--f-ko)}
+main.rv [aria-disabled="true"]{pointer-events:none}
 .btn.ng{border-color:var(--red);color:var(--red)}
 
 .today{padding-bottom:8px}
@@ -255,8 +257,8 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 </head>
 <body>
 <div id="app"><p style="padding:40px 20px;color:#6E6E6E">여는 중…</p></div>
-<script src="data.js?v=135c6c3f39"></script>
-<script src="app.js?v=135c6c3f39"></script>
+<script src="data.js?v=f9651ead49"></script>
+<script src="app.js?v=f9651ead49"></script>
 <script>
 if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

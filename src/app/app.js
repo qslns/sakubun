@@ -455,8 +455,14 @@ function dchip() {
   return '<span class="dchip">' + (k > 0 ? "D-" + k : k === 0 ? "D-DAY" : "") + "</span>";
 }
 const furiBtn = () => '<button class="tbtn fz" data-act="furi" aria-pressed="' + !!S.set.furi + '" aria-label="후리가나 켜고 끄기">후리가나</button>';
+/* 뒤로: 앱 안에서 지나온 화면(NAVH)으로. 지나온 화면이 없으면(주소로 바로 열었을 때) 위 화면(fb)으로. */
+function backTo(fb) { const n = NAVH.length; return n > 1 ? NAVH[n - 2][0] : fb; }
+function backBtns(fb) {
+  const home = backTo(fb) === "#/";
+  return '<button class="tbtn" data-act="back" data-fb="' + fb + '">' + (home ? "← 홈" : "← 뒤로") + "</button>" + (home ? "" : '<a class="tbtn" href="#/">홈</a>');
+}
 function topHome(back) {
-  return '<header class="top">' + (back ? '<a class="tbtn" href="#/">← 홈</a>' : '<a class="brand" href="#/">작문·면접</a>') +
+  return '<header class="top">' + (back ? backBtns("#/") : '<a class="brand" href="#/">작문·면접</a>') +
     '<span class="top-sp"></span>' + dchip() + furiBtn() + (back ? "" : '<a class="tbtn" href="#/list">목록</a>') + "</header>";
 }
 function sentRow(sid, noRole, voc, noGl) {   // voc: 보기 단계·단위 화면(끊어 읽기를 펼쳐 둠) · noGl: 풀이 없이(시험 날 화면)
@@ -724,11 +730,11 @@ function showHome() {
 
 /* ---------- 그리기: 연습 화면 ---------- */
 let tick = 0;
-function stageBar(sess) {
+function stageBar(sess, idx) {
   const names = [];
   sess.steps.forEach(s => { if (s.st && names.indexOf(s.st) < 0) names.push(s.st); });
   if (names.length < 2) return "";
-  const cur = sess.steps[sess.pos].st, ci = names.indexOf(cur);
+  const cur = sess.steps[idx == null ? sess.pos : idx].st, ci = names.indexOf(cur);
   return '<div class="stages">' + names.map((n, i) => '<span class="' + (i === ci ? "on" : i < ci || ci < 0 ? "past" : "") + '">' + esc(n) + "</span>").join("") + "</div>";
 }
 const bar = inner => '<footer class="bar"><div class="bar-in">' + inner + "</div></footer>";
@@ -877,17 +883,32 @@ V.done = function (st, sess) {
   return {body: h, bar: B("home", "홈", "narrow") + (nx ? B("next", "다음: " + esc(nx.title), "primary") : B("home", "오늘 할 것 끝", "primary"))};
 };
 
+/* 앞 문제 다시 보기: RVK = 지금 문제에서 몇 개 앞을 보고 있는지(0 = 지금 문제). 저장하지 않음(새로고침하면 지금 문제).
+   다시 보는 화면에서는 보기·소리·획순만 되고, 답 고르기·채점·진도는 막음(RV_OK 말고는 누르기를 무시). */
+let RVK = 0;
+const RV_OK = {play: 1, furi: 1, strokes: 1, voc: 1, home: 1, "rv-back": 1, "rv-fwd": 1, "rv-now": 1};
+function pauseEssay() { const st = S.sess && S.sess.steps[S.sess.pos]; if (st && st.t === "essay" && st.run) { st.el = essayElapsed(st); st.run = 0; save(); } }
 function showRun() {
   const sess = S.sess;
-  if (!sess) { go("#/"); return; }
+  if (!sess) { RVK = 0; go("#/"); return; }
   clearInterval(tick);
-  const st = sess.steps[sess.pos];
-  if (st.t === "done" && !sess.fin) { sess.fin = true; if (sess.kind === "review") { const P = planFor(today()); P.rev = 1; P.lt = 1; P.rb = (P.rb || 0) + 1; } save(); }
-  const v = V[st.t](st, sess);
+  const cst = sess.steps[sess.pos];
+  if (cst.t === "done" && !sess.fin) { sess.fin = true; if (sess.kind === "review") { const P = planFor(today()); P.rev = 1; P.lt = 1; P.rb = (P.rb || 0) + 1; } save(); }
+  if (!(RVK > 0)) RVK = 0;
+  if (RVK > sess.pos) RVK = sess.pos;
+  const rv = RVK > 0, idx = sess.pos - RVK, st = sess.steps[idx];
+  const v = rv ? V[st.t](Object.assign({}, st, {qshow: 1}), sess) : V[st.t](st, sess);
   const total = sess.steps.length - 1;
-  app.innerHTML = '<header class="top"><button class="tbtn" data-act="home">← 홈</button><span class="rtitle">' + esc(sess.title) + '</span><span class="top-sp"></span>' +
-    (st.t === "done" ? "" : '<span class="dchip">' + (sess.pos + 1) + " / " + total + "</span>") + furiBtn() + "</header>" + stageBar(sess) +
-    '<main class="wrap run" data-step="' + st.t + '">' + v.body + "</main>" + (v.bar ? bar(v.bar) : "");
+  const left = idx > 0 ? '<button class="tbtn" data-act="rv-back">← 앞 문제</button><button class="tbtn" data-act="home">홈</button>' : '<button class="tbtn" data-act="home">← 홈</button>';
+  app.innerHTML = '<header class="top">' + left + '<span class="rtitle">' + esc(sess.title) + '</span><span class="top-sp"></span>' +
+    (st.t === "done" ? "" : '<span class="dchip">' + (idx + 1) + " / " + total + "</span>") + furiBtn() + "</header>" + stageBar(sess, idx) +
+    '<main class="wrap run' + (rv ? " rv" : "") + '" data-step="' + st.t + '"' + (rv ? ' data-rv="' + RVK + '"' : "") + ">" +
+    (rv ? '<p class="rvnote">앞에서 한 문제를 다시 보는 중이에요. 점수와 진도는 바뀌지 않아요.</p>' : "") + v.body + "</main>" +
+    (rv ? bar((RVK > 1 ? B("rv-fwd", "다음 문제", "narrow") : "") + B("rv-now", "지금 문제로", "primary")) : v.bar ? bar(v.bar) : "");
+  if (rv) {
+    app.querySelectorAll("main [data-act]").forEach(el => { if (!RV_OK[el.dataset.act]) { el.setAttribute("aria-disabled", "true"); if (el.tagName === "BUTTON") el.disabled = true; } });
+    return;
+  }
   if (v.clock) tick = setInterval(() => { const el = document.getElementById("clock"); if (el) el.textContent = clock(ESSAY_MS - essayElapsed(st)); }, 500);
   if (v.enter && !st.entered) { st.entered = 1; save(); if (S.set.auto) play(v.enter); }
   const nx = sess.steps[sess.pos + 1];
@@ -978,7 +999,7 @@ function showList() {
 function showUnit(id) {
   const u = U[id];
   if (!u) { go("#/list"); return; }
-  let h = '<header class="top"><a class="tbtn" href="#/list">← 목록</a><span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>";
+  let h = '<header class="top">' + backBtns("#/list") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>";
   if (u.kind === "t" && !u.fr) h += '<p class="lede ja" style="font-size:20px">' + u.ja + '</p><ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul>";
   if (u.fr) h += '<p class="lede">준비한 주제가 안 나왔을 때 쓰는 글이에요. 아무것도 못 짓겠으면 이대로 써요: ' + esc(comboText(u)) + " (" + u.n + "자 · 원고지 " + u.rows + "줄). 첫 문장은 「このテーマ」 그대로 써요. 주제에 답하는 문장을 지을 수 있으면: 첫 문장 → 내가 지은 세 문장쯤(첫째 문장에 주제의 말) → 연결 문장(옷·만들기와 이어지는 내 생각을 썼으면 ①, 그 밖에는 ②) → 블록 2개(고르기 어려우면 ② → ①) → 끝 문장.</p>";
   if (u.q) h += '<div class="qbox" style="margin-top:18px"><div class="sent" style="border:0;padding:0"><div class="row"><p class="jmid ja">' + u.q.html + "</p>" + playBtn([qau(u.q)]) + '</div><p class="kr">' + esc(u.q.ko) + "</p></div>" + qwHtml(u.q) + "</div>";
@@ -999,7 +1020,7 @@ function showWords() {
 function showWord(id) {
   const w = W[id];
   if (!w) { go("#/words"); return; }
-  app.innerHTML = '<header class="top"><a class="tbtn" href="#/words">← 낱말</a><span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap">' + wordModel(w) + "</main>";
+  app.innerHTML = '<header class="top">' + backBtns("#/words") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap">' + wordModel(w) + "</main>";
 }
 function showPlan() {
   app.innerHTML = topHome(true) + '<main class="wrap"><h1>날짜별 분량</h1><p class="lede">' + planLine() + ' 빠뜨린 날의 것은 남은 날에 나눠서 들어가요.</p>' + tableHtml(today()) + "</main>";
@@ -1068,7 +1089,7 @@ function showQOne(id) {
   if (!q) { go("#/q"); return; }
   if (QV.id !== id) QV = {id: id};
   const i = QS.indexOf(q), prev = QS[i - 1], next = QS[i + 1], r = qrec(id);
-  let h = '<header class="top"><a class="tbtn" href="#/q">← 질문 전체</a><span class="top-sp"></span><span class="dchip">' + (QM.indexOf(q) >= 0 ? (QM.indexOf(q) + 1) + " / " + QM.length : "바꿔 묻는 말") + "</span>" + furiBtn() + '</header><main class="wrap run" data-step="qone"><p class="eyebrow">' +
+  let h = '<header class="top">' + backBtns("#/q") + '<span class="top-sp"></span><span class="dchip">' + (QM.indexOf(q) >= 0 ? (QM.indexOf(q) + 1) + " / " + QM.length : "바꿔 묻는 말") + "</span>" + furiBtn() + '</header><main class="wrap run" data-step="qone"><p class="eyebrow">' +
     esc(chLabel(q)) + qtags(q) + " · " + (r.n ? qstat(id) + " (" + r.n + "번 해 봄)" : "아직 안 해 봄") + "</p>";
   if (q.par) h += '<p class="small" style="margin-bottom:10px">앞 질문: <a href="#/q/' + q.par + '">' + esc(QI[q.par].ko) + "</a></p>";
   h += '<div class="qbox">' + playBtn([qau(q)], "질문 듣기") + (QV.qshow || QV.shown ? '<p class="jmid ja" style="margin-top:8px">' + q.html + '</p><p class="kr small">' + esc(q.ko) + "</p>" + qwHtml(q) : ' <button class="btn ghost" data-act="qv-q">질문 글자 보기</button>') + "</div>";
@@ -1148,6 +1169,7 @@ function startTask(task) {
   const s = buildSession(task);
   if (!s || s.steps.length < 2) { toast("지금은 할 수 있는 것이 없어요"); return; }
   S.sess = s; save();
+  RVK = 0;
   go("#/run");
 }
 const ACT = {
@@ -1158,6 +1180,10 @@ const ACT = {
   "pv-day"() { if (!PV) return; try { localStorage.setItem("sakubun-now", addDays(today(), 1) + "T10:00:00"); } catch (e) {} showHome(); },
   "pv-end"() { if (!PV) return; try { localStorage.removeItem("sakubun-now"); localStorage.removeItem(KEY); } catch (e) {} S = load(); furiClass(); showHome(); },
   more() { const P = planFor(today()); P.new = P.new.concat(remainingUnits().filter(id => P.new.indexOf(id) < 0).slice(0, 2)); save(); showHome(); },
+  back(el) { stopAudio(); goBack(el.dataset.fb); },
+  "rv-back"() { const s = S.sess; if (!s || s.pos - RVK <= 0) return; stopAudio(); pauseEssay(); RVK++; showRun(); window.scrollTo(0, 0); },
+  "rv-fwd"() { if (RVK > 0) RVK--; stopAudio(); showRun(); window.scrollTo(0, 0); },
+  "rv-now"() { RVK = 0; stopAudio(); showRun(); window.scrollTo(0, 0); },
   home() { stopAudio(); clearInterval(tick); const st = S.sess && cur(); if (st && st.t === "essay" && st.run) { st.el = essayElapsed(st); st.run = 0; save(); } go("#/"); },
   furi() { S.set.furi = !S.set.furi; save(); furiClass(); document.querySelectorAll('[data-act="furi"]').forEach(b => b.setAttribute("aria-pressed", !!S.set.furi)); },
   play(el) { play(el.dataset.au.split(",")); },
@@ -1289,6 +1315,7 @@ app.addEventListener("click", e => {   // document 가 아니라 #app: 아이패
   const el = e.target.closest && e.target.closest("[data-act]");
   if (!el || el.disabled) return;
   const a = el.dataset.act;
+  if (RVK > 0 && CUR === "#/run" && !RV_OK[a]) return;   // 앞 문제 다시 보기: 보기·소리 말고는 아무것도 바꾸지 않음
   if (a === "next" && CUR === "#/run" && S.sess && cur().t !== "done") {
     const st = cur();
     settle(st.t === "cloze" ? st.pick === 0 : !!st.res);
@@ -1301,9 +1328,30 @@ app.addEventListener("click", e => {   // document 가 아니라 #app: 아이패
 /* ---------- 길 찾기 (화면은 CUR 기준: 주소 바꾸기가 막혀도 화면은 맞게) ---------- */
 let CUR = location.hash;
 const atHome = () => CUR === "" || CUR === "#" || CUR === "#/";
+/* 지나온 화면(뒤로 버튼용): [주소, 떠날 때의 스크롤 위치]. 같은 탭이면 새로고침해도 남음(sessionStorage). */
+let NAVH = [];
+try { NAVH = JSON.parse(sessionStorage.getItem("sakubun-nav") || "[]"); if (!Array.isArray(NAVH) || !NAVH.every(e => Array.isArray(e) && typeof e[0] === "string")) NAVH = []; } catch (e) { NAVH = []; }
+const navKey = h => (!h || h === "#") ? "#/" : h;
+function navSave() { try { sessionStorage.setItem("sakubun-nav", JSON.stringify(NAVH)); } catch (e) {} }
+function navMark() { const t = NAVH[NAVH.length - 1]; if (t && t[0] === navKey(CUR)) { t[1] = Math.round(window.scrollY || 0); navSave(); } }
+function navPush(h) {   // 바로 앞 화면으로 돌아온 것이면 true
+  const n = NAVH.length;
+  if (n && NAVH[n - 1][0] === h) return false;
+  if (n > 1 && NAVH[n - 2][0] === h) { NAVH.pop(); navSave(); return true; }
+  if (h === "#/") NAVH = [["#/", 0]]; else NAVH.push([h, 0]);
+  if (NAVH.length > 60) NAVH.splice(1, NAVH.length - 60);
+  navSave();
+  return false;
+}
+function goBack(fb) {
+  if (NAVH.length > 1) go(NAVH[NAVH.length - 2][0]);
+  else { NAVH = []; go(fb || "#/"); }
+}
 function route() {
   stopAudio(); clearInterval(tick);
+  const back = navPush(navKey(CUR));
   const hsh = CUR.replace(/^#\/?/, ""), p = hsh.split("/");
+  if (p[0] !== "run") RVK = 0;
   if (p[0] === "run") showRun();
   else if (p[0] === "list") showList();
   else if (p[0] === "u") showUnit(p[1]);
@@ -1317,10 +1365,11 @@ function route() {
   else if (p[0] === "fact") showFact();
   else if (p[0] === "log") showLog();
   else showHome();
-  window.scrollTo(0, 0);
+  const t = NAVH[NAVH.length - 1];
+  window.scrollTo(0, back && t ? t[1] || 0 : 0);
 }
-function go(hsh) { CUR = hsh; if (location.hash !== hsh) { try { location.hash = hsh; } catch (e) {} } route(); }
-window.addEventListener("hashchange", () => { if (location.hash === CUR) return; CUR = location.hash; route(); });
+function go(hsh) { navMark(); CUR = hsh; if (location.hash !== hsh) { try { location.hash = hsh; } catch (e) {} } route(); }
+window.addEventListener("hashchange", () => { if (location.hash === CUR) return; navMark(); CUR = location.hash; route(); });
 furiClass();
 route();
 window.__sakubun = {S: () => S, D: D, today: today, tasks: tasks, planFor: planFor, quotaK: quotaK, phase: phase, buildReview: buildReview, sumSec: sumSec, qTried: qTried, mockPool: mockPool, mockSeq: mockSeq, pickQs: pickQs, reload: () => { S = load(); route(); }};
