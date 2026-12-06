@@ -433,12 +433,15 @@ def main():
 
     by_id = {u["id"]: u for u in units}
     order = C.get("order") or [u["id"] for u in units]
-    for x in order:
+    skip = C.get("skip") or []   # 일정에서 뺀 단위(목록에서 보기만 · 원하면 직접 눌러서 연습)
+    for x in order + skip:
         if x not in by_id:
             err("order: %s 없음" % x)
     for u in units:
-        if u["id"] not in order:
+        if u["id"] not in order and u["id"] not in skip:
             err("order에 빠짐: %s" % u["id"])
+        if u["id"] in order and u["id"] in skip:
+            err("order와 skip에 둘 다 있음: %s" % u["id"])
     if len(set(order)) != len(order):
         err("order에 겹침")
 
@@ -603,7 +606,7 @@ def main():
 
     # 손으로 쓸 낱말: 과정 순서대로 처음 나오는 단위에 붙임
     sid_unit_pos = {}
-    for pos, uid in enumerate(order):
+    for pos, uid in enumerate(order + skip):
         if uid in by_id:
             for k, sid in enumerate(by_id[uid]["s"]):
                 sid_unit_pos[sid] = (pos, k)
@@ -665,16 +668,16 @@ def main():
     if not days or not C.get("start"):
         err("날짜표(days)·시작일(start) 없음")
     for k, name in (("b", "블록"), ("t", "주제"), ("i", "면접 답"), ("e", "인사")):
-        want = len([u for u in units if u["kind"] == k])
+        want = len([u for u in units if u["kind"] == k and u["id"] in order])   # 일정에서 뺀 것(skip)은 세지 않음
         got = sum(r.get(k, 0) for r in days.values())
         if want != got:
             err("날짜표 %s 합 %d ≠ 실제 %d" % (name, got, want))
     qsum = sum(r.get("q", 0) for r in days.values())
     qmain = [x for x in qs if x.get("rel") != "var"]   # 세는 질문 = 큰 질문 + 이어지는 꼬리 질문(바꿔 묻는 말은 세지 않음)
-    if qs and qsum < len(qmain):
-        err("날짜표 질문 훑기 합 %d < 날마다 훑는 질문 %d" % (qsum, len(qmain)))
+    if qs and qsum < len(qmain):   # 7판: 질문은 '면접 카드'로 아무 때나 보고, 날짜표에는 꼬리 질문 몇 개씩만
+        print("  · 날짜표 질문 훑기 %d개(전체 %d개는 면접 카드·예상 질문 화면에서)" % (qsum, len(qmain)))
     wsum = sum(r.get("w", 0) for r in days.values())
-    if days and wsum != len(wordlist):
+    if days and wsum and wsum != len(wordlist):   # 7판: 낱말 손글씨는 날짜표에서 뺌(wsum = 0)
         lastw = max(d for d, r in days.items() if r.get("w"))
         days[lastw]["w"] += len(wordlist) - wsum
         warn("날짜표 쓸 글자 합 %d ≠ 낱말 %d → %s을 %d개로 맞춤" % (wsum, len(wordlist), lastw, days[lastw]["w"]))
@@ -691,6 +694,7 @@ def main():
     import gloss as GLS
     gl_src, gp_src = GLS.load_src()
     gseq = [x[2] for x in GLS.plan_seq(days, order, {u["id"]: u for u in units})]
+    gseq += [sid for uid in skip for sid in by_id[uid]["s"] if sid not in gseq]   # 일정에서 뺀 주제의 문장은 맨 뒤
     wbank = json.load(open(os.path.join(SRC, "content", "wordbank.json"), encoding="utf-8"))
     gl, gp, GG, gp_unused, _ = GLS.build(sents, gseq, gl_src, gp_src, wbank, {(w["w"], w["r"]) for w in wordlist}, None)
     qw, GG = GLS.build_qw(GLS.q_items(qs, units), GLS.load_qw(), wbank, {(w["w"], w["r"]) for w in wordlist}, None, GG)   # 질문 낱말
@@ -737,7 +741,7 @@ def main():
 
     data = {
         "exam": C["exam"], "start": C.get("start"), "days": days, "rest": C.get("rest", {}),
-        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order,
+        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order, "skip": skip,
         "qs": qs, "qcats": C.get("qcats", []), "qch": C.get("qch", []), "unseen": unseen, "frames": frames, "voc": voc,
         "notes": C.get("notes", {}), "gl": gl, "gp": gp, "qw": qw,
     }

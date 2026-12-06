@@ -39,8 +39,17 @@ const md = s => { const d = dt(s); return (d.getMonth() + 1) + "/" + d.getDate()
 /* ---------- 진도 ---------- */
 function fresh() { return {v: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {}); return f; } } catch (e) {}
+  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {}); return migrate7(f); } } catch (e) {}
   return fresh();
+}
+// 7판(12/6 밤): 손으로 쓰기 없음 — 하던 연습 안의 '손으로 쓰기'는 '말하기'로 바꾸고, 하다 만 '손으로 쓸 낱말'은 접음. 진도(끝낸 단위·날짜)는 그대로.
+function migrate7(f) {
+  const s = f.sess;
+  if (s && !s.fin && Array.isArray(s.steps)) {
+    if (s.kind === "words") f.sess = null;
+    else s.steps.forEach(x => { if (x.t === "recall" && x.mode === "write") { x.mode = "say"; if (x.st === "손으로 쓰기") x.st = "말하기"; } });
+  }
+  return f;
 }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -60,6 +69,7 @@ const kindName = {b: "블록", t: "주제", i: "면접 답", e: "인사·비상"
 const urec = id => S.u[id] || {st: "new"};
 const isDone = id => urec(id).st === "done";
 const remainingUnits = () => D.order.filter(id => !isDone(id));
+const COURSE = D.order.map(id => U[id]), SKIP = (D.skip || []).map(id => U[id]).filter(Boolean);   // 일정에 든 단위 · 일정에서 뺀 단위(목록에서 보기만)
 const DAYS = Object.keys(D.days).sort();
 const LAST = DAYS[DAYS.length - 1];
 const dayRow = d => D.days[d] || {};
@@ -93,7 +103,8 @@ function quotaK(k, d) {
   const base = Math.max(0, planned(k, d) - Math.max(0, done - prev));   // 미리 해 둔 만큼은 뺌
   const backlog = Math.max(0, prev - done);
   if (!backlog || !allowedDay(k, d)) return base;
-  const end = ENDS[k].filter(x => x >= d)[0] || LAST;
+  // 7판: 밀린 블록은 바로 다음 날 전부(작문·면접의 뼈대), 나머지는 남은 날(12/11 출국 날까지)에 고르게 나눔
+  const end = k === "b" ? d : LAST;
   let n = 0;
   for (let x = d; x <= end; x = addDays(x, 1)) if (allowedDay(k, x)) n++;
   return base + Math.ceil(backlog / Math.max(1, n));
@@ -158,7 +169,7 @@ function pickUnseen() {
 }
 function planFor(d) {
   if (S.plan[d]) return S.plan[d];
-  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 6), mock: extraCount("mock", d, 4), un: extraCount("un", d, 5), q: qQuota(d), q0: qTried(), rev: 0, rs: 0};
+  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 1), mock: extraCount("mock", d, 1), un: extraCount("un", d, 2), q: qQuota(d), q0: qTried(), rev: 0, rs: 0};
   if (d >= D.start && d <= D.exam) { S.plan[d] = P; save(); }
   return P;
 }
@@ -169,21 +180,20 @@ function dueUnits(d) {
   return D.order.map(id => U[id]).filter(u => { const r = S.u[u.id]; return r && r.st === "done" && r.due && r.due <= d; })
     .sort((a, b) => (S.u[a.id].due < S.u[b.id].due ? -1 : S.u[a.id].due > S.u[b.id].due ? 1 : 0));
 }
-// 블록: 다음 날은 말로(가볍게) — 단, 블록을 손으로 쓰는 날(hand)에는 손으로. 3일 뒤·7일 뒤는 손으로. 주제: 손으로. 면접 답: 말로 → 질문 듣고 답하기.
-function reviewSteps(u, k, light, hand) {
+// 7판: 복습은 전부 말로(손으로 쓰기 없음). 블록: 다음 날 문장 말하기 + 질문에 답하기, 그 뒤로는 문장 말하기. 주제·인사: 문장 말하기. 면접 답: 다음 날 문장 말하기, 그 뒤로는 질문 듣고 답하기.
+function reviewSteps(u, k, light) {
   const g = "rev:" + u.id, st = "복습";
-  const rec = mode => u.s.map(s => ({t: "recall", s: s, mode: mode, g: g, st: st}));
+  const rec = () => u.s.map(s => ({t: "recall", s: s, mode: "say", g: g, st: st}));
   const spk = [{t: "speak", u: u.id, g: g, st: st}];
-  if (u.kind === "b") return light ? spk : k === 0 ? rec(hand ? "write" : "say").concat(spk) : rec("write");
-  if (u.kind === "t") return rec(light ? "say" : "write");
-  if (u.kind === "i") return light || k > 0 ? spk : rec("say");
-  return rec("say");
+  if (u.kind === "b") return light ? spk : k === 0 ? rec().concat(spk) : rec();
+  if (u.kind === "i") return light || k > 0 ? spk : rec();
+  return rec();
 }
-// 전체 복습 — 끝낸 단위를 전부 한 번씩(write = 손으로). 블록만 돌릴 때도 씀.
+// 전체 복습 — 끝낸 단위를 전부 한 번씩, 말로(7판: write 는 쓰지 않음). 블록만 돌릴 때도 씀.
 function sweepSteps(u, write, g, label) {
-  const st = label || "전체 복습", rc = (s, mode) => ({t: "recall", s: s, mode: mode, g: g, st: st});
-  if (u.kind === "b") return u.s.map(s => rc(s, write ? "write" : "say"));
-  if (u.kind === "t") return (u.fr ? [] : [{t: "pick", u: u.id, sel: [], g: g, st: st}]).concat(u.s.map((s, i) => rc(s, write && i === 0 ? "write" : "say")));
+  const st = label || "전체 복습", rc = s => ({t: "recall", s: s, mode: "say", g: g, st: st});
+  if (u.kind === "b") return u.s.map(rc);
+  if (u.kind === "t") return (u.fr ? [] : [{t: "pick", u: u.id, sel: [], g: g, st: st}]).concat(u.s.map(rc));
   if (u.kind === "i") return [{t: "speak", u: u.id, g: g, st: st}];
   return u.s.map(s => rc(s, "say"));
 }
@@ -200,7 +210,7 @@ function buildReview(d) {
     D.order.map(id => U[id]).filter(u => isDone(u.id) && !sw[u.id]).sort((a, b) => "btie".indexOf(a.kind) - "btie".indexOf(b.kind))
       .forEach(u => { if (put(sweepSteps(u, !!row.full, (isDue[u.id] ? "rev:" : "lt:") + u.id))) covered[u.id] = 1; });
   } else {
-    due.forEach(u => { if (put(reviewSteps(u, S.u[u.id].k || 0, light, !!row.blocks), !steps.length && !P.rs)) covered[u.id] = 1; });
+    due.forEach(u => { if (put(reviewSteps(u, S.u[u.id].k || 0, light), !steps.length && !P.rs)) covered[u.id] = 1; });
     // 블록을 전부 손으로 다시 쓰는 날(12/6~12/8): 위에서 안 나온 블록을 더함
     if (row.blocks) BLOCKS.forEach(u => { if (isDone(u.id) && !covered[u.id] && !sw[u.id] && put(sweepSteps(u, true, "lt:" + u.id, "블록 다시 쓰기"))) covered[u.id] = 1; });
   }
@@ -210,16 +220,14 @@ function buildReview(d) {
       .sort((a, b) => S.s[b].m - S.s[a].m).slice(0, 12).forEach(id => { put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]); });
   } else if (!light) {
     Object.keys(S.s).filter(id => SE[id] && S.s[id].x && S.s[id].x <= d && !covered[SE[id].u]).forEach(id => {
-      put([{t: "recall", s: id, mode: U[SE[id].u].kind === "i" || U[SE[id].u].kind === "e" ? "say" : "write", g: "x:" + id, st: "복습"}]);
+      put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]);
     });
   }
   // 전날까지 막힌 질문 가운데 답이 '짧은 답'뿐인 것(문장 복습으로는 다시 안 나옴) — 질문 듣고 답하기로
   const sq = QS.filter(q => { const r = S.q[q.id]; return r && r.n && !r.ok && r.d && r.d < d && !ansSids(q).length; }).slice(0, light ? 6 : 10);
   sq.forEach((q, i) => { put([{t: "qa", q: q.id, k: i + 1, n: sq.length, g: "qa:" + q.id, st: "막힌 질문"}]); });
-  const nSent = steps.length;
-  D.worder.map(id => W[id]).filter(w => { const r = S.w[w.id]; return r && r.due && r.due <= d; }).slice(0, light ? 12 : 40)
-    .forEach(w => { put([{t: "hw", w: w.id, ph: 1, g: "w:" + w.id, st: "낱말 복습"}]); });
-  return {steps: steps, nSent: nSent, nWord: steps.length - nSent};
+  // 7판: 낱말 손글씨 복습은 없음(손으로 쓰는 건 통째 쓰기만)
+  return {steps: steps, nSent: steps.length, nWord: 0};
 }
 
 /* ---------- 연습 한 판(세션) 만들기 ---------- */
@@ -231,9 +239,9 @@ function unitSteps(u, free) {
   let cl = [];
   u.s.forEach(s => SE[s].cloze.forEach((c, i) => cl.push({t: "cloze", s: s, c: i, o: shuffle([0, 1, 2, 3]), g: g, st: "빈칸"})));
   steps = steps.concat(shuffle(cl));
-  u.s.forEach(s => { if (SE[s].chunks.length >= 3) steps.push({t: "order", s: s, perm: scramble(SE[s].chunks.length), built: [], g: g, st: "어순"}); });
-  const say = u.kind === "i" || u.kind === "e";
-  u.s.forEach(s => steps.push({t: "recall", s: s, mode: say ? "say" : "write", g: g, st: say ? "말하기" : "손으로 쓰기"}));
+  // 7판: 어순은 블록만(작문·면접 둘 다의 뼈대). 면접 답·주제·인사는 보기 → 빈칸 → 말하기. 손으로 쓰기는 없음(작문은 통째 쓰기에서만 손으로).
+  if (u.kind === "b") u.s.forEach(s => { if (SE[s].chunks.length >= 3) steps.push({t: "order", s: s, perm: scramble(SE[s].chunks.length), built: [], g: g, st: "어순"}); });
+  u.s.forEach(s => steps.push({t: "recall", s: s, mode: "say", g: g, st: "말하기"}));
   if (u.q) steps.push({t: "speak", u: u.id, g: g, st: "말하기"});
   if (u.kind === "t" && !u.fr) steps.push({t: "pick", u: u.id, sel: [], g: g, st: "블록 고르기"});
   return steps;
@@ -280,7 +288,7 @@ function buildSession(task) {
     const g = "asm:" + u.id;
     return makeSession("asm", u.id, "조립 드릴 · " + u.ko, [
       {t: "pick", u: u.id, sel: [], g: g, st: "블록 고르기"},
-      {t: "recall", s: u.s[0], mode: "write", g: g, st: "첫 문장"},
+      {t: "recall", s: u.s[0], mode: "say", g: g, st: "첫 문장"},
       {t: "essay", u: u.id, timed: 0, el: 0, g: g, st: "통째 쓰기", un: u.fr ? frTopic() : ""}]);
   }
   if (task.t === "essay") {
@@ -330,13 +338,14 @@ function mockSeq() {
 }
 
 /* ---------- 오늘 할 것 ---------- */
-const SEC = {view: 25, hwNew: 70, hw: 25, cloze: 20, order: 35, write: 90, say: 25, speak: 45, pick: 20, mockq: 40, mockend: 90, qa: 40, unseen: 240};
+// 7판: 12/6에 해 보니 앱 어림보다 두 배 가까이 걸림(본인 말) → 실제에 맞춤
+const SEC = {view: 40, hwNew: 150, hw: 45, cloze: 35, order: 60, write: 180, say: 45, speak: 80, pick: 40, mockq: 70, mockend: 150, qa: 60, unseen: 360};
 const QBATCH = 10;   // 예상 질문은 10개씩 한 판
 function stepSec(s) {
   if (s.t === "view") return SEC.view * U[s.u].s.length;
   if (s.t === "hw") return s.isNew ? SEC.hwNew : SEC.hw;
   if (s.t === "recall") return s.mode === "write" ? SEC.write : SEC.say;
-  if (s.t === "essay") return s.timed ? 1800 : 600;
+  if (s.t === "essay") return s.timed ? 2400 : 1200;   // 30분 쓰기 + 모범 글과 비교
   return SEC[s.t] || 0;
 }
 const sumSec = steps => steps.reduce((a, s) => a + stepSec(s), 0);
@@ -357,8 +366,8 @@ function tasks(d) {
   if (P.words && P.words.length) { const lw = P.words.filter(id => !S.w[id]); words.push({t: "words", done: !lw.length, title: "손으로 쓸 낱말 " + P.words.length + "개", sub: "새로", sec: lw.length * SEC.hwNew}); }
   P.new.forEach(id => { const u = U[id]; units.push({t: "unit", id: id, done: isDone(id), title: utitle(u), sub: "새로", sec: isDone(id) ? 0 : sumSec(unitSteps(u))}); });
   const ready = topicsReady().length > 0;
-  for (let i = 0; i < P.essay; i++) essays.push({t: "essay", done: i < logCount("essay", d), title: "통째 쓰기 " + (P.essay > 1 ? (i + 1) + "편째" : "1편"), sub: "30분 · 종이에 400자", sec: 1800, off: !ready});
-  for (let i = 0; i < P.mock; i++) mocks.push({t: "mock", done: i < logCount("mock", d), title: "면접 모의" + (P.mock > 1 ? " " + (i + 1) + "번째" : ""), sub: "큰 질문 3개와 이어지는 질문", sec: 420, off: mockChains().length < 3});
+  for (let i = 0; i < P.essay; i++) essays.push({t: "essay", done: i < logCount("essay", d), title: "통째 쓰기 " + (P.essay > 1 ? (i + 1) + "편째" : "1편"), sub: "30분 · 종이에 400자", sec: 2400, off: !ready});
+  for (let i = 0; i < P.mock; i++) mocks.push({t: "mock", done: i < logCount("mock", d), title: "면접 모의" + (P.mock > 1 ? " " + (i + 1) + "번째" : ""), sub: "큰 질문 3개와 이어지는 질문", sec: 720, off: mockChains().length < 3});
   // 예상 질문 훑기: 10개씩 한 판. 해 본 질문 수로 끝났는지 봄
   const qts = [], uns = [];
   if (P.q) {
@@ -598,9 +607,9 @@ function toast(msg) {
 
 /* ---------- 그리기: 홈 ---------- */
 function meterHtml() {
-  const c = k => { const a = D.units.filter(u => u.kind === k); return a.filter(u => isDone(u.id)).length + " / " + a.length; };
-  return '<div class="meter m5"><div><b>' + c("b") + "</b><span>블록</span></div><div><b>" + c("t") + "</b><span>주제</span></div><div><b>" + c("i") +
-    "</b><span>면접 답</span></div><div><b>" + D.words.filter(w => S.w[w.id]).length + " / " + D.words.length + "</b><span>손으로 쓸 낱말</span></div>" +
+  const c = k => { const a = COURSE.filter(u => u.kind === k); return a.filter(u => isDone(u.id)).length + " / " + a.length; };
+  return '<div class="meter m5"><div><b>' + c("b") + "</b><span>블록</span></div><div><b>" + c("t") + "</b><span>작문 주제</span></div><div><b>" + c("i") +
+    "</b><span>면접 답</span></div><div><b>" + S.log.essay.length + "편</b><span>통째 쓰기</span></div>" +
     (QM.length ? '<div><b>' + qTried() + " / " + QM.length + '</b><span><a href="#/q">예상 질문</a></span></div>' : "") + "</div>";
 }
 const factCount = () => factItems().length;
@@ -660,7 +669,7 @@ function tomorrowText(d) {
   p.push(row.full ? "전체 복습" : "복습");
   return "내일: " + p.join(" · ");
 }
-const NAV = '<nav class="links"><a class="btn ghost" href="#/q">예상 질문 전체</a><a class="btn ghost" href="#/list">전체 목록</a><a class="btn ghost" href="#/words">낱말 목록</a><a class="btn ghost" href="#/plan">날짜별 분량</a><a class="btn ghost" href="#/free">자유 연습</a>' +
+const NAV = '<nav class="links"><a class="btn ghost" href="#/cards">면접 카드</a><a class="btn ghost" href="#/q">예상 질문 전체</a><a class="btn ghost" href="#/list">전체 목록</a><a class="btn ghost" href="#/words">낱말 목록</a><a class="btn ghost" href="#/plan">날짜별 분량</a><a class="btn ghost" href="#/free">자유 연습</a>' +
   '<a class="btn ghost" href="#/log">기록</a><a class="btn ghost" href="#/exam">시험 날 볼 것</a><a class="btn ghost" href="#/set">설정</a></nav>';
 // 미리 보기 판(D.notes.preview)에서만: 시작 전에도 날짜를 바꿔 가며 화면을 볼 수 있게. 실제 판에는 안 나옴.
 const PV = !!(D.notes && D.notes.preview);
@@ -687,12 +696,12 @@ function showHome() {
   }
   if (ph === "after" && !live) {
     h += '<section class="today"><p class="eyebrow">' + dayLabel(d) + '</p><h1>과정이 끝났어요</h1><p class="lede">문장은 전체 목록과 자유 연습에서 계속 볼 수 있어요.</p></section>' +
-      '<h2 class="sec-h">진도 <span class="small">전체 ' + D.units.filter(u => isDone(u.id)).length + " / " + D.units.length + "</span></h2>" + meterHtml() + NAV + "</main>";
+      '<h2 class="sec-h">진도 <span class="small">전체 ' + COURSE.filter(u => isDone(u.id)).length + " / " + COURSE.length + "</span></h2>" + meterHtml() + NAV + "</main>";
     app.innerHTML = h;
     return;
   }
   const T = tasks(d), nx = nextTask(d);
-  const left = T.filter(t => !t.done && !t.off).reduce((a, t) => a + t.sec, 0);
+  const left = T.filter(t => !t.done).reduce((a, t) => a + t.sec, 0);   // 7판: 아직 잠긴 것(작문 한 편 등)도 오늘 할 것이라 시간에 넣음
   const none = !D.units.some(u => isDone(u.id)) && !D.words.some(w => S.w[w.id]);
   h += '<section class="today"><p class="eyebrow">' + dayLabel(d) + (ph === "on" ? (isRest(d) ? " · " + (restName(d) || "쉬는") + " 날" : " · " + (diffDays(D.start, d) + 1) + "일차") : "") + (ph === "exam" ? " · 시험 날" : ph === "on" ? " · 시험까지 " + diffDays(d, D.exam) + "일" : "") + "</p>";
   if (live) {
@@ -700,11 +709,11 @@ function showHome() {
       '<button class="btn primary wide" data-act="resume">이어서 하기</button>';
   } else if (nx) {
     h += "<h1>" + esc(nx.title) + '</h1><p class="t-sub">' + esc(nx.sub ? nx.sub + " · " : "") + durText(nx.sec) + "</p>" +
-      (none ? '<p class="lede tip">종이와 펜을 옆에 두고 시작하세요. 손으로 쓰고, 소리 내어 말해요.<br><span class="small">진도는 이 브라우저에만 저장돼요. 과정 동안 같은 브라우저로 여세요.</span></p>' : "") +
+      (none ? '<p class="lede tip">소리 내어 말하면서 외워요. 종이와 펜은 작문 한 편 쓸 때만 있으면 돼요.<br><span class="small">진도는 이 브라우저에만 저장돼요. 과정 동안 같은 브라우저로 여세요.</span></p>' : "") +
       '<button class="btn primary wide" data-act="next">시작</button>';
   } else {
     const rest = isRest(d), more = ph === "on" && !rest && remainingUnits().length && dayRow(d).only !== "rev";
-    const dl = ph === "on" && (rest || isRest(addDays(d, 1))) ? '<p class="lede tip" style="margin-top:14px">' + (rest ? "출발 전에" : (restName(addDays(d, 1)) || "쉬는 날") + " 전에") +
+    const dl = ph === "on" && (rest || isRest(addDays(d, 1)) || diffDays(d, D.exam) <= 2) ? '<p class="lede tip" style="margin-top:14px">' + "일본에 가기 전에" +
       ' <a href="#/set">설정</a> → \'음성 전부 받아 두기\'를 눌러 두세요. 비행기나 일본에서 인터넷이 안 돼도 소리가 나요.</p>' : "";
     const warm = (ph === "exam" || rest) && buildReview(d).steps.length ? '<button class="btn wide" data-act="warm" style="margin-top:10px">말로 한 번 훑어보기 · ' + durText(sumSec(buildReview(d).steps)) + "</button>" : "";
     h += "<h1>" + (ph === "exam" ? "오늘은 시험 날이에요" : rest ? "오늘은 할 것이 없어요" : "오늘 할 것을 다 했어요") + '</h1><p class="t-sub">' +
@@ -712,18 +721,20 @@ function showHome() {
       (ph === "exam" ? '<a class="btn primary wide" href="#/exam">시험 가는 길에 볼 것</a>' + warm : rest ? warm :
         more ? '<button class="btn wide" data-act="more">내일 것 미리 하기</button>' : "") + dl;
   }
+  h += '<a class="btn wide" href="#/cards" style="margin-top:10px">면접 카드 · 질문 보고 답 떠올리기</a>';
   h += "</section>";
   if (T.length) {
     h += '<h2 class="sec-h">오늘 할 것 <span class="small">' + (left ? "남은 것 " + durText(left) : "끝") + "</span></h2><ol class=\"tasks\">";
     let seenNow = false;
     T.forEach((t, i) => {
       const isNow = !t.done && !t.off && !seenNow; if (isNow) seenNow = true;
-      h += '<li class="' + (t.done ? "done" : isNow ? "now" : "") + '"><span class="tn">' + (i + 1) + '</span><span class="tt">' + esc(t.title) +
+      const can = !t.done && !t.off;   // 7판: 눌러서 바로 시작(순서대로 안 해도 됨)
+      h += '<li class="' + (t.done ? "done" : isNow ? "now" : "") + (can ? " go" : "") + '"' + (can ? ' data-act="task" data-i="' + i + '" role="button" tabindex="0"' : "") + '><span class="tn">' + (i + 1) + '</span><span class="tt">' + esc(t.title) +
         '</span><span class="ts">' + (t.done ? "✓" : t.off ? "아직 잠김" : esc(t.sub || "")) + "</span></li>";
     });
     h += "</ol>";
   }
-  h += '<h2 class="sec-h">진도 <span class="small">전체 ' + D.units.filter(u => isDone(u.id)).length + " / " + D.units.length + "</span></h2>" + meterHtml() + factNote() + NAV + "</main>";
+  h += '<h2 class="sec-h">진도 <span class="small">전체 ' + COURSE.filter(u => isDone(u.id)).length + " / " + COURSE.length + "</span></h2>" + meterHtml() + factNote() + NAV + "</main>";
   app.innerHTML = h;
   checkVersion();
 }
@@ -867,7 +878,7 @@ V.unseen = function (st) {
   const t = UNI[st.n];
   let h = '<p class="eyebrow">처음 보는 주제 · 조립 연습</p><h2 class="ja">' + t.ja + '</h2><p class="ko sub">' + esc(t.ko) + "</p>";
   if (!st.shown) {
-    h += '<ul class="plan3" style="margin-top:18px"><li>1. 준비한 주제 ' + D.units.filter(x => x.kind === "t" && !x.fr).length + '개 가운데 같은 글로 쓸 수 있는 것이 있는지 먼저 생각해요. 있으면 첫 문장(필요하면 끝 문장이나 본문 한 문장도)만 주제에 맞게 바꿔 써요.</li><li>2. 없으면 만능 작문으로: 첫 문장(그대로) → <b>주제에 답하는 문장 세 개쯤을 종이에 지어 쓰기</b>(첫째 문장에 주제의 말) → 연결 문장 → 블록 2개 → 끝 문장. (아무것도 못 짓겠으면 첫 문장 → 블록 ② → ① → ⑤ → 끝 문장)</li>' +
+    h += '<ul class="plan3" style="margin-top:18px"><li>1. 준비한 주제 ' + COURSE.filter(x => x.kind === "t" && !x.fr).length + '개 가운데 같은 글로 쓸 수 있는 것이 있는지 먼저 생각해요. 있으면 첫 문장(필요하면 끝 문장이나 본문 한 문장도)만 주제에 맞게 바꿔 써요.</li><li>2. 없으면 만능 작문으로: 첫 문장(그대로) → <b>주제에 답하는 문장 세 개쯤을 종이에 지어 쓰기</b>(첫째 문장에 주제의 말) → 연결 문장 → 블록 2개 → 끝 문장. (아무것도 못 짓겠으면 첫 문장 → 블록 ② → ① → ⑤ → 끝 문장)</li>' +
       "<li>3. 연결 문장은 옷·만들기와 이어지는 내 생각을 썼으면 ①, 사실·일상이나 옷과 먼 생각이면 ②. 어느 블록 2개를 쓸지도 정해요(고르기 어려우면 ② → ①).</li><li>손으로 안 외운 한자는 히라가나로 써도 돼요. 주제에 있는 한자는 시험지를 보고 베껴도 돼요.</li><li>추억·취미처럼 패션과 먼 주제는, 주제에 답하는 문장을 네 개쯤 쓰고 넘어가요. 내 이야기가 블록으로 그대로 이어지면 연결 문장은 빼도 돼요.</li></ul>";
     return {body: h, bar: B("un-show", "정했어요 · 모범 글 보기", "primary")};
   }
@@ -980,6 +991,38 @@ function groupDone(g, sess) {
   if (k === "lt" || k === "x" || k === "w") planFor(d).rev = 1;
 }
 
+/* ---------- 면접 카드: 질문을 보고 답을 떠올리기. 아이폰·아이패드에서 아무 데서나 빨리. 진도·기록에는 안 들어감 ---------- */
+const CVK = "sakubun-cards";
+let CV = {i: 0, f: "ab", o: "seq", seed: 1}, CVshow = 0;
+try { CV = Object.assign(CV, JSON.parse(localStorage.getItem(CVK) || "{}")); } catch (e) {}
+function cvSave() { try { localStorage.setItem(CVK, JSON.stringify(CV)); } catch (e) {} }
+function cardDeck() {
+  let a = QM.filter(q => CV.f === "all" || q.cat === "A" || q.cat === "B");
+  if (CV.o === "mix") {
+    let seed = CV.seed || 1;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    a = a.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+  }
+  return a;
+}
+function showCards() {
+  const deck = cardDeck(), n = deck.length;
+  if (!(CV.i >= 0 && CV.i < n)) CV.i = 0;
+  const q = deck[CV.i];
+  const seg = (act, v, on, label) => '<button class="cvb' + (on ? " on" : "") + '" data-act="' + act + '" data-v="' + v + '" aria-pressed="' + on + '">' + label + "</button>";
+  let h = '<header class="top">' + backBtns("#/") + '<span class="rtitle">면접 카드</span><span class="top-sp"></span><span class="dchip">' + (CV.i + 1) + " / " + n + "</span>" + furiBtn() + "</header>" +
+    '<main class="wrap run cards" data-step="card"><div class="cvopt">' + seg("cv-f", "ab", CV.f !== "all", "자주 나오는 것") + seg("cv-f", "all", CV.f === "all", "전체") +
+    '<span class="cvsp"></span>' + seg("cv-o", "seq", CV.o !== "mix", "차례대로") + seg("cv-o", "mix", CV.o === "mix", "섞기") + "</div>";
+  h += '<p class="eyebrow">' + esc(chLabel(q)) + qtags(q) + '</p><div class="qbox">' + playBtn([qau(q)], "질문 듣기") +
+    '<p class="jbig ja" style="margin-top:10px">' + q.html + '</p><p class="kr">' + esc(q.ko) + "</p>" + qwHtml(q) + "</div>";
+  if (!CVshow) h += '<div class="cover" data-act="cv-show" role="button" style="margin-top:18px;cursor:pointer">답을 소리 내어 말해 본 뒤 여기를 누르세요 · 답 보기</div>';
+  else h += '<p class="eyebrow" style="margin-top:20px">이렇게 답해요</p>' + ansHtml(q) + (q.note ? '<p class="hint">' + esc(q.note) + "</p>" : "");
+  // 아래 버튼: 답을 안 봤을 때도 '다음'으로 건너뛸 수 있음(아는 질문은 빨리 넘김)
+  h += "</main>" + bar(B("cv-prev", "← 앞", "narrow") + (CVshow ? playBtn(ansClips(q), "답 듣기").replace('class="play txt"', 'class="btn narrow"') + B("cv-next", "다음 →", "primary") : B("cv-next", "다음", "narrow") + B("cv-show", "답 보기", "primary")));
+  app.innerHTML = h;
+}
+
 /* ---------- 그리기: 목록·낱말·설정 ---------- */
 function unitStatus(u) {
   const r = urec(u.id);
@@ -989,17 +1032,20 @@ function unitStatus(u) {
 function showList() {
   let h = topHome(true) + '<main class="wrap"><h1>전체 목록</h1><p class="lede">누르면 문장을 볼 수 있어요.</p>';
   ["b", "t", "i", "e"].forEach(k => {
-    const us = D.units.filter(u => u.kind === k);
+    const us = COURSE.filter(u => u.kind === k);
     if (!us.length) return;
     h += '<h2 class="sec-h">' + kindName[k] + ' <span class="small">' + us.filter(u => isDone(u.id)).length + " / " + us.length + '</span></h2><div class="list">' +
       us.map(u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>").join("") + "</div>";
   });
+  if (SKIP.length) h += '<h2 class="sec-h">일정에서 뺀 작문 주제 <span class="small">보기만 · 원하면 눌러서 연습</span></h2><div class="list">' +
+    SKIP.map(u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>").join("") + "</div>";
   app.innerHTML = h + "</main>";
 }
 function showUnit(id) {
   const u = U[id];
   if (!u) { go("#/list"); return; }
-  let h = '<header class="top">' + backBtns("#/list") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>";
+  let h = '<header class="top">' + backBtns("#/list") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>" +
+    '<button class="btn primary wide" data-act="free" data-u="' + u.id + '" style="margin-top:14px">' + (isDone(u.id) ? "다시 연습하기" : "지금 연습하기") + "</button>";
   if (u.kind === "t" && !u.fr) h += '<p class="lede ja" style="font-size:20px">' + u.ja + '</p><ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul>";
   if (u.fr) h += '<p class="lede">준비한 주제가 안 나왔을 때 쓰는 글이에요. 아무것도 못 짓겠으면 이대로 써요: ' + esc(comboText(u)) + " (" + u.n + "자 · 원고지 " + u.rows + "줄). 첫 문장은 「このテーマ」 그대로 써요. 주제에 답하는 문장을 지을 수 있으면: 첫 문장 → 내가 지은 세 문장쯤(첫째 문장에 주제의 말) → 연결 문장(옷·만들기와 이어지는 내 생각을 썼으면 ①, 그 밖에는 ②) → 블록 2개(고르기 어려우면 ② → ①) → 끝 문장.</p>";
   if (u.q) h += '<div class="qbox" style="margin-top:18px"><div class="sent" style="border:0;padding:0"><div class="row"><p class="jmid ja">' + u.q.html + "</p>" + playBtn([qau(u.q)]) + '</div><p class="kr">' + esc(u.q.ko) + "</p></div>" + qwHtml(u.q) + "</div>";
@@ -1007,12 +1053,12 @@ function showUnit(id) {
   if (u.kind === "t" && u.body.length) h += '<h2 class="sec-h">' + (u.fr ? "만능 작문 · 이대로 쓰면 되는 글" : "조립한 전체 글") + "</h2>" + essayHtml(u);
   const qs = QS.filter(q => unitsOfQ(q).indexOf(u.id) >= 0);
   if (qs.length) h += '<h2 class="sec-h">이 문장으로 답하는 질문 <span class="small">' + qs.length + '개</span></h2><div class="list">' + qs.map(q => '<a class="rowl" href="#/q/' + q.id + '"><span class="tt">' + esc(q.ko) + '</span><span class="ts">' + qstat(q.id) + "</span></a>").join("") + "</div>";
-  h += '<div style="margin-top:28px"><button class="btn wide" data-act="free" data-u="' + u.id + '">' + (isDone(u.id) ? "이 단위 다시 연습하기" : "이 단위 지금 하기") + "</button></div></main>";
+  h += '<div style="margin-top:28px"><button class="btn wide" data-act="free" data-u="' + u.id + '">' + (isDone(u.id) ? "다시 연습하기" : "지금 연습하기") + "</button></div></main>";
   app.innerHTML = h;
 }
 function wordStatus(w) { const r = S.w[w.id]; return !r ? "아직" : r.due ? "복습 " + Math.min(r.k || 0, 3) + "/3" : "복습 끝"; }
 function showWords() {
-  let h = topHome(true) + '<main class="wrap"><h1>손으로 쓸 낱말</h1><p class="lede">한자·가타카나로 쓰는 낱말 ' + D.words.length + "개예요. 글에 많이 나오는 것부터 날마다 몇 개씩 연습해요. 나머지는 히라가나로 써도 돼요.</p>" +
+  let h = topHome(true) + '<main class="wrap"><h1>손으로 쓸 낱말</h1><p class="lede">작문에 나오는 한자·가타카나 낱말 ' + D.words.length + "개예요. 날짜표에는 없어요 — 작문 한 편을 쓰다가 막힌 한자만 찾아보세요. 안 떠오르면 히라가나로 써도 돼요.</p>" +
     '<div class="list" style="margin-top:24px">' + D.worder.map(id => W[id]).map(w => '<a class="rowl" href="#/w/' + w.id + '"><span class="wj ja">' + esc(w.w) + '</span><span class="tt"><span class="ja">' + esc(w.r) + "</span> · " + esc(w.ko) +
     '</span><span class="ts">' + wordStatus(w) + "</span></a>").join("") + "</div></main>";
   app.innerHTML = h;
@@ -1181,6 +1227,19 @@ const ACT = {
   "pv-end"() { if (!PV) return; try { localStorage.removeItem("sakubun-now"); localStorage.removeItem(KEY); } catch (e) {} S = load(); furiClass(); showHome(); },
   more() { const P = planFor(today()); P.new = P.new.concat(remainingUnits().filter(id => P.new.indexOf(id) < 0).slice(0, 2)); save(); showHome(); },
   back(el) { stopAudio(); goBack(el.dataset.fb); },
+  task(el) {   // 홈의 '오늘 할 것'을 눌러서 바로 시작. 하던 것이 있으면 한 번 더 눌러야 바꿈
+    const t = tasks(today())[+el.dataset.i];
+    if (!t || t.done || t.off) return;
+    const live = liveSess();
+    if (live && live.kind === t.t && (live.id || "") === (t.id || "")) { go("#/run"); return; }
+    if (live && el.dataset.sure !== "1") { el.dataset.sure = "1"; toast("하던 것(" + live.title + ")을 그만두고 이걸 할까요? 한 번 더 누르세요"); return; }
+    startTask(t);
+  },
+  "cv-show"() { CVshow = 1; stopAudio(); showCards(); },
+  "cv-next"() { const n = cardDeck().length; CV.i = (CV.i + 1) % n; CVshow = 0; cvSave(); stopAudio(); showCards(); window.scrollTo(0, 0); },
+  "cv-prev"() { const n = cardDeck().length; CV.i = (CV.i - 1 + n) % n; CVshow = 0; cvSave(); stopAudio(); showCards(); window.scrollTo(0, 0); },
+  "cv-f"(el) { CV.f = el.dataset.v; CV.i = 0; CVshow = 0; cvSave(); stopAudio(); showCards(); },
+  "cv-o"(el) { CV.o = el.dataset.v; if (CV.o === "mix") CV.seed = 1 + Math.floor(Math.random() * 99999); CV.i = 0; CVshow = 0; cvSave(); stopAudio(); showCards(); },
   "rv-back"() { const s = S.sess; if (!s || s.pos - RVK <= 0) return; stopAudio(); pauseEssay(); RVK++; showRun(); window.scrollTo(0, 0); },
   "rv-fwd"() { if (RVK > 0) RVK--; stopAudio(); showRun(); window.scrollTo(0, 0); },
   "rv-now"() { RVK = 0; stopAudio(); showRun(); window.scrollTo(0, 0); },
@@ -1364,6 +1423,7 @@ function route() {
   else if (p[0] === "q") { if (p[1]) showQOne(p[1]); else showQ(); }
   else if (p[0] === "fact") showFact();
   else if (p[0] === "log") showLog();
+  else if (p[0] === "cards") { CVshow = 0; showCards(); }
   else showHome();
   const t = NAVH[NAVH.length - 1];
   window.scrollTo(0, back && t ? t[1] || 0 : 0);

@@ -46,9 +46,11 @@ n_var = len(C["qs"]) - n_q
 t_order = [u for u in C["order"] if u.startswith("t")]
 uni = [t for t in C["topics"] if t.get("frame")][0]
 
-n_topic = sum(1 for t in C["topics"] if not t.get("frame"))
-L.append("# 분카 작문·면접 — 예상 질문(확률순)과 문장 (6판)\n")
-L.append("갱신 2026-12-02 · 사이트 판 %s · 만든 곳: 작문·면접 드릴 세션 · 기준: 본인 답(11/27 1차 · 11/28 2차) + 본인 말(11/26 · 11/28 21:19) + `claude/분카_원서_기입내용.md` 0~2절 · 진행 상황은 `claude/분카_작문면접_드릴_현황.md`\n" % json.load(open(os.path.join(ROOT, "site", "version.json")))["ver"])
+t_skip = C.get("skip") or []
+n_topic = sum(1 for tid in t_order if not T[tid].get("frame"))   # 7판: 일정에 든 주제만(뺀 주제는 4절 끝에 참고로)
+L.append("# 분카 작문·면접 — 예상 질문(확률순)과 문장 (7판)\n")
+L.append("갱신 2026-12-06 · 사이트 판 %s · 만든 곳: 작문·면접 드릴 세션 · 기준: 본인 답(11/27 1차 · 11/28 2차) + 본인 말(11/26 · 11/28 21:19) + `claude/분카_원서_기입내용.md` 0~2절 · 진행 상황은 `claude/분카_작문면접_드릴_현황.md`\n" % json.load(open(os.path.join(ROOT, "site", "version.json")))["ver"])
+L.append("- **7판(본인 말 12/6 밤)**: 작문·면접은 **12/7~12/10 나흘 + 12/11(출국 날) 전체 복습** · 면접 답·블록은 **말로만** 외움(손으로 쓰기·낱말 손글씨 없음 — 손으로 쓰는 건 하루 작문 한 편) · 작문 주제는 실제로 나온 3개(장래 · 패션관 · 명소) + 들은 1개(배우고 싶은 것) + 만능 작문만(지망 이유 · 일본 문화 · 디자이너는 일정에서 뺌, 4절 끝에 참고로 둠) · 시간 어림을 실제에 맞춤(하루 약 2시간 반~3시간) · '면접 카드'(아이폰·아이패드에서 질문 보고 답 떠올리기) · '오늘 할 것'과 단원을 눌러서 바로 시작 · 화면마다 '← 뒤로', 문제마다 '← 앞 문제'.")
 L.append("- 12/2 밤에 바뀐 것(본인 말 12/2 22:15): 답 문장의 「この学校」를 모두 더 공손한 「こちらの学校」로 바꿈(외울 문장 8개 + 처음 보는 주제의 보기 2개 · 면접관 질문과 시험 주제 제목은 「この学校」 그대로) · 빈칸 i14.2의 보기 「ことで」 → 「かわりに」(정답이 하나만 되게) · 처음 보는 주제 「学生時代に一番がんばったこと」의 첫 답 문장에서 「私が」를 뺌(원고지 20줄 안에 들게).")
 L.append("- 6판에서 바뀐 것(본인 말 11/28 21:19): 작문·면접은 **12/6~12/10 닷새** 동안만 함 · \"한 말 그대로 다 적지 말고 좋은 인상을 줄 수 있게\" → 불리한 말은 빼고 같은 뜻을 좋게 들리게 고침(없는 사실은 짓지 않음) · 처음 듣는 질문·처음 보는 주제에 대처하는 연습을 넣음 · 검수 세 번(11/28 두 갈래 · 12/1 낮 여섯 갈래: 일본어 · 면접관 · 읽기와 음성 · 앱 화면 · 작문 채점 · 사실 근거 · 12/1 저녁 최종 확인: 일본어 · 사실과 일관성 · 화면 · 반영분 재확인).")
 L.append("- 분량: 면접 답 %d개 · 작문 주제 %d개 + 만능 작문 · 질문 %d개(4판은 45 · 15 · 135)." % (len(C["iv"]), n_topic, n_q))
@@ -97,7 +99,7 @@ for s in [uni["first"]] + uni.get("extra", []) + [uni["last"]]:
 L.append("")
 
 L.append("## 4. 작문 주제 %d개 (외우는 순서)\n" % n_topic)
-L.append("지망 이유 → 실제로 나온 주제(장래 하고 싶은 일 · 나의 패션관 · 내 나라의 명소) → 전해 들은 주제(배우고 싶은 것) → 보기로 든 주제(일본 문화 · 디자이너). 한일 패션은 처음 보는 주제 연습으로 옮김.\n")
+L.append("만능 작문(12/7, 3절) → 실제로 나온 주제(장래 하고 싶은 일 12/8 → 나의 패션관 · 내 나라의 명소 12/9) → 전해 들은 주제(배우고 싶은 것 12/10). 한일 패션은 처음 보는 주제 연습으로 옮김.\n")
 for tid in t_order:
     t = T[tid]
     if t.get("frame"):
@@ -108,6 +110,12 @@ for tid in t_order:
     for i, s in enumerate(t.get("extra", []), 1):
         L.append(line("전용 %d" % i, s))
     L.append(line("끝", t["last"]))
+    L.append("")
+if t_skip:
+    L.append("**일정에서 뺀 주제(7판 · 참고 · 원하면 앱의 전체 목록에서 눌러서 연습)**\n")
+    for tid in t_skip:
+        t = T[tid]
+        L.append("- 주제 %d %s (%s) — 첫 문장: %s · 끝 문장: %s" % (t["no"], t["ko"], plain(t["ja"]), plain(t["first"]["ja"]) if isinstance(t["first"], dict) and "ja" in t["first"] else "", plain(t["last"]["ja"]) if isinstance(t["last"], dict) and "ja" in t["last"] else ""))
     L.append("")
 
 L.append("## 5. 블록 8개 (각 3문장 · 작문과 면접에 같이 씀)\n")
@@ -154,7 +162,7 @@ for it in C["em"]:
         L.append("- %s.%d %s — %s" % (it["id"], i, plain(s["ja"]), s["ko"]))
 L.append("")
 
-L.append("## 8. 손으로 쓸 낱말 %d개\n" % ST["words"])
+L.append("## 8. 손으로 쓸 낱말 %d개 (7판: 날짜표에서 뺌 — 작문 쓰다 막힐 때 참고)\n" % ST["words"])
 _seen, _ws = set(), []
 for w in C["words"].values():
     if w["w"] not in _seen:

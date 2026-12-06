@@ -438,6 +438,8 @@ def main():
     D, _ = json.JSONDecoder().raw_decode(s[len("window.DATA="):])
     GL, GP = load_src()
     seq = [x[2] for x in plan_seq(D["days"], D["order"], {u["id"]: u for u in D["units"]})]
+    UU = {u["id"]: u for u in D["units"]}
+    seq += [sid for uid in (D.get("skip") or []) for sid in UU[uid]["s"] if sid not in seq]   # 일정에서 뺀 주제(7판)는 맨 뒤
     wb = json.load(open(os.path.join(SRC, "content", "wordbank.json"), encoding="utf-8"))
     hand = {(w["w"], w["r"]) for w in D["words"]}
     hp = os.path.join(ROOT, "review", "gloss", "hanja_ref.json")   # 한자음 대조 자료(작업 폴더에만 있음)
