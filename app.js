@@ -167,9 +167,18 @@ function pickUnseen() {
   const c = pool.filter(t => (cnt[t.id] || 0) === min), fr = c.filter(t => !t.same);
   return shuffle(fr.length ? fr : c)[0];   // 틀로 쓰는 주제를 먼저
 }
+/* 계획표 표시: 날짜표·순서가 바뀌면 달라짐. 옛 판이 만들어 둔 '오늘의 계획'은 새 날짜표로 다시 짬(지난 날의 계획은 기록이라 그대로).
+   옛 탭을 밤새 열어 두면, 다음 날 홈을 그리면서 옛 판이 그날 계획을 먼저 저장한 뒤에야 새 판으로 바뀌기 때문(12/7 밤 사흘 일정). */
+const PSIG = (() => { const t = JSON.stringify([D.days, D.order]); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); })();
 function planFor(d) {
-  if (S.plan[d]) return S.plan[d];
-  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 1), mock: extraCount("mock", d, 1), un: extraCount("un", d, 2), q: qQuota(d), q0: qTried(), rev: 0, rs: 0};
+  const old = S.plan[d];
+  if (old && (old.sig === PSIG || d < today())) return old;
+  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 1), mock: extraCount("mock", d, 1), un: extraCount("un", d, 2), q: qQuota(d), q0: qTried(), rev: 0, rs: 0, sig: PSIG};
+  if (old) {   // 오늘 이미 끝낸 것은 목록에 남기고(✓), 복습을 한 만큼도 그대로 둠
+    const did = (old.new || []).filter(id => U[id] && isDone(id));
+    P.new = did.concat(P.new.filter(id => did.indexOf(id) < 0));
+    ["rev", "rs", "rb", "sw", "lt"].forEach(k => { if (old[k] != null) P[k] = old[k]; });
+  }
   if (d >= D.start && d <= D.exam) { S.plan[d] = P; save(); }
   return P;
 }

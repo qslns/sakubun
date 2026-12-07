@@ -1,6 +1,6 @@
 /* 작문·면접 드릴 — 앱 자동 시험.
    node src/tests/run.cjs [site 폴더] [all|course|resume|layout|gloss|audio]
-   - course : 날짜표대로 12/7부터 날짜를 넘기며 매일 '오늘 할 것'을 끝까지 자동 풀이 + 하루·이틀 밀린 경우
+   - course : 날짜표대로 12/8부터 날짜를 넘기며 매일 '오늘 할 것'을 끝까지 자동 풀이 + 하루·이틀 밀린 경우
    - resume : 풀다가 새로고침 → 같은 자리 / 진도 코드 내보내기 → 다른 브라우저에서 가져오기
    - layout : 아이패드 가로·세로·폰에서 모든 화면 종류의 가로 넘침·버튼 보임 검사 + 화면 사진
    - gloss  : 풀이(끊어 읽기 · 문법 · 단어) 자료 검사, 단계마다 답을 보기 전에는 안 보이고 틀리면 한 줄이 보이는지, 다 펼쳐도 넘침·겹침 없음
@@ -217,7 +217,7 @@ async function newPage(browser, vp, url, nowIso, state) {
 const setNow = (page, iso) => page.evaluate(n => { localStorage.setItem("sakubun-now", n); window.__sakubun.reload(); }, iso);
 function addDays(s, n) { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 
-const START = "2026-12-07", LATE = "2026-12-09";   // 7판: 12/7~12/10 + 12/11 전체 복습. 뒤쪽 화면 검사는 12/7·12/8을 한 상태로 12/9
+const START = "2026-12-08", LATE = "2026-12-10";   // 사흘 일정(12/7 밤): 12/8~12/10 + 12/11 전체 복습. 뒤쪽 화면 검사는 12/8·12/9를 한 상태로 12/10
 async function runDays(page, days, wrong, seed0) {
   const rows = [];
   for (const d of days) {
@@ -241,8 +241,8 @@ async function testCourse(browser, url, wrong, show) {
   // 표대로(하루도 안 빠뜨림)
   const {ctx, page, errs} = await newPage(browser, {width: 1180, height: 820}, url, "2026-11-23T10:00:00");
   const info = await page.evaluate(() => { const D = window.__sakubun.D; return {exam: D.exam, days: D.days, total: D.order.length, skip: D.skip || [], nb: D.units.filter(u => u.kind === "b").length, nw: D.words.length}; });
-  // 시작 전(이번 주 · 12/6 JLPT 날): 할 것이 없어야 함
-  for (const d of ["2026-11-29", "2026-12-06"]) {
+  // 시작 전(12/6 JLPT 날 · 12/7 쉰 날): 할 것이 없어야 함
+  for (const d of ["2026-11-29", "2026-12-06", "2026-12-07"]) {
     await setNow(page, d + "T10:00:00");
     const pre = await page.evaluate(() => ({n: window.__sakubun.tasks(window.__sakubun.today()).length, h1: document.querySelector("h1").textContent, btn: !!document.querySelector('main [data-act="next"], main [data-act="start"]')}));
     ok(pre.n === 0 && !pre.btn && /시작해요/.test(pre.h1), "시작 전 " + d + " · 할 것 없음, 시작 날짜 안내", JSON.stringify(pre));
@@ -265,10 +265,11 @@ async function testCourse(browser, url, wrong, show) {
     if (row.min) ok(r.min <= row.min * 1.1 + 2, tag + " · " + r.d + " 예상 시간이 표의 시간 안(+10%)", "약 " + r.min + "분 / 표 " + row.min + "분");
   });
   const get = d => rows.find(r => r.d === d) || {};
-  ok(get("2026-12-08").done >= 21, tag + " · 12/8까지 블록 8개 + 만능 작문·장래 + 면접 답 9개 + 인사·시험 날 말", "누적 " + get("2026-12-08").done);
+  ok(get("2026-12-08").done >= 16, tag + " · 12/8에 블록 5개 + 만능 작문·장래 + 면접 답 7개 + 인사·시험 날 말", "누적 " + get("2026-12-08").done);
+  ok(get("2026-12-09").done >= 26, tag + " · 12/9까지 블록 8개 + 거의 확실히 나오는 면접 답 12개 + 패션관·명소", "누적 " + get("2026-12-09").done);
   ok(get("2026-12-10").done === info.total, tag + " · 12/10까지 일정의 단위 전부 1회", "누적 " + get("2026-12-10").done + "/" + info.total);
   ok(rows.every(r => r.hand === 0), tag + " · 손으로 쓰기·낱말 손글씨가 없음(손으로 쓰는 건 통째 쓰기만)", JSON.stringify(rows.map(r => r.hand)));
-  ok(rows.filter(r => r.d <= "2026-12-10").every(r => r.d === START || r.essay === 1), tag + " · 12/7~12/10 날마다 작문 한 편", JSON.stringify(rows.map(r => r.essay)));
+  ok(rows.filter(r => r.d <= "2026-12-10").length === 3 && rows.filter(r => r.d <= "2026-12-10").every(r => r.essay === 1), tag + " · 12/8~12/10 날마다 작문 한 편", JSON.stringify(rows.map(r => r.essay)));
   const skipDone = await page.evaluate(sk => sk.filter(id => (window.__sakubun.S().u[id] || {}).st === "done"), info.skip);
   ok(info.skip.length === 3 && skipDone.length === 0, tag + " · 일정에서 뺀 주제(지망 이유 · 일본 문화 · 디자이너)는 안 나옴", JSON.stringify([info.skip, skipDone]));
   const rest = get("2026-12-11");
@@ -453,10 +454,10 @@ async function testLayout(browser, name, url, lateState) {
     if (lateState) {
       const b = await newPage(browser, {width: w, height: h}, url, LATE + "T10:00:00", lateState);
       const lg = await b.page.evaluate(solverSrc(), {wrong: 0.2, seed: 9, checkBar: true});
-      ok(lg.overflow.length === 0, name + " " + label + " · 12/9 화면 가로 넘침 없음", [...new Set(lg.overflow)].join(","));
-      ok(lg.barHidden.length === 0, name + " " + label + " · 12/9 아래 버튼이 화면 안에 있음", [...new Set(lg.barHidden)].join(","));
-      ok(["essay", "mockq", "mockend", "pick", "qa", "unseen"].every(k => lg.kinds[k] > 0), name + " " + label + " · 12/9에 통째 쓰기·모의·블록 고르기·예상 질문·처음 보는 주제 화면이 나옴", JSON.stringify(lg.kinds));
-      ok(b.errs.length === 0, name + " " + label + " · 12/9 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+      ok(lg.overflow.length === 0, name + " " + label + " · 12/10 화면 가로 넘침 없음", [...new Set(lg.overflow)].join(","));
+      ok(lg.barHidden.length === 0, name + " " + label + " · 12/10 아래 버튼이 화면 안에 있음", [...new Set(lg.barHidden)].join(","));
+      ok(["essay", "mockq", "mockend", "pick", "qa", "unseen"].every(k => lg.kinds[k] > 0), name + " " + label + " · 12/10에 통째 쓰기·모의·블록 고르기·예상 질문·처음 보는 주제 화면이 나옴", JSON.stringify(lg.kinds));
+      ok(b.errs.length === 0, name + " " + label + " · 12/10 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
       await b.ctx.close();
     }
   }
@@ -526,7 +527,7 @@ async function testBack(browser, name, url, lateState) {
   ok(await c.page.$("main.rv") === null && await c.page.evaluate(() => window.__sakubun.S().sess.pos) === p0, name + " 앞 문제 · 다시 보는 중에 새로고침하면 지금 문제", String(p0));
   ok(c.errs.length === 0, name + " 앞 문제 · 스크립트 오류 0", c.errs.slice(0, 3).join(" | "));
   await c.ctx.close();
-  for (const [label, w, h, day, st] of [["12/7 아이패드", 820, 1180, START, null], ["12/7 폰", 390, 844, START, null], ["12/9 아이패드", 1180, 820, LATE, lateState]]) {
+  for (const [label, w, h, day, st] of [["12/8 아이패드", 820, 1180, START, null], ["12/8 폰", 390, 844, START, null], ["12/10 아이패드", 1180, 820, LATE, lateState]]) {
     if (day !== START && !st) continue;
     const d = await newPage(browser, {width: w, height: h}, url, day + "T10:00:00", st);
     const lg = await d.page.evaluate(solverSrc(), {wrong: 0.2, seed: 13, rv: 1, checkBar: true});
@@ -587,14 +588,49 @@ async function testSeven(browser, name, url) {
   ok(await B2.evaluate(() => location.hash) === "#/run" && await B2.evaluate(() => window.__sakubun.S().sess.id) === id1, name + " 오늘 할 것 · 한 번 더 누르면 바꿈", id1);
   // (3) 단원 화면: 맨 위에 '연습하기' · 목록에 일정에서 뺀 주제
   await B2.goto(url + "#/u/b6", {waitUntil: "load"});
+  await B2.waitForFunction(() => location.hash === "#/u/b6" && !!document.querySelector('main .btn.primary[data-act="free"]') && !!document.querySelector("main .sent"), null, {timeout: 8000}).catch(() => {});   // WebKit: 주소의 # 뒤만 바뀔 때 그리기가 한 박자 늦을 수 있음
   const top = await B2.evaluate(() => { const b = document.querySelector('main .btn.primary[data-act="free"]'), s = document.querySelector("main .sent"); return b && s ? b.getBoundingClientRect().top < s.getBoundingClientRect().top : false; });
   ok(top, name + " 단원 화면 · 문장보다 위에 '연습하기' 버튼");
   await B2.click('main .btn.primary[data-act="free"]');
   ok(await B2.evaluate(() => window.__sakubun.S().sess.id) === "b6" && await B2.evaluate(() => location.hash) === "#/run", name + " 단원 화면 · 누르면 그 단원 연습");
   await B2.goto(url + "#/list", {waitUntil: "load"});
+  await B2.waitForFunction(() => location.hash === "#/list" && !!document.querySelector("main .sec-h"), null, {timeout: 8000}).catch(() => {});
   const skipRows = await B2.evaluate(() => [...document.querySelectorAll("main .sec-h")].map(x => x.textContent).some(x => /일정에서 뺀/.test(x)) && ["t1", "t5", "t8"].every(id => document.querySelector('main a[href="#/u/' + id + '"]')));
   ok(skipRows, name + " 목록 · 일정에서 뺀 주제 셋이 따로 보이고 눌러서 볼 수 있음");
   ok(b.errs.length === 0, name + " 오늘 할 것·단원·목록 · 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+  await b.ctx.close();
+}
+
+async function testReplan(browser, name, url) {
+  // 옛 판이 저장해 둔 '오늘의 계획'(표시 sig 없음)을 새 날짜표로 다시 짜는지 — 옛 탭을 밤새 열어 두면 옛 판이 다음 날 계획을 먼저 저장하고 나서 새 판으로 바뀜
+  const list = pg => pg.evaluate(() => { const A = window.__sakubun; return A.tasks(A.today()).map(t => t.t + ":" + (t.id || t.title) + (t.done ? ":done" : "")); });
+  const stale = (pg, yesterday) => pg.evaluate(y => {   // 오늘 계획을 옛 판 것처럼: 표시를 지우고, 밀린 것까지 다 들어간 긴 목록으로
+    const A = window.__sakubun, S = JSON.parse(localStorage.getItem("sakubun-v6")), d = A.today(), old = S.plan[d] || {};
+    S.plan[d] = Object.assign({}, old, {new: A.D.order.slice(0, 30), words: A.D.worder.slice(0, 2), essay: 2, mock: 1, un: 2, q: 30, q0: 0});
+    delete S.plan[d].sig; delete S.plan[d].rn;
+    if (y) S.plan[y] = {new: ["b2", "b3"], words: [], essay: 1, mock: 0, un: 0, q: 0, q0: 0, rev: 0, rs: 0};
+    localStorage.setItem("sakubun-v6", JSON.stringify(S));
+  }, yesterday || null);
+  // (1) 아무것도 안 한 날: 새 표의 목록과 같아야 함. 지난 날의 계획은 그대로
+  const a = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");
+  const fresh = await list(a.page);
+  await stale(a.page, "2026-12-07"); await a.page.reload({waitUntil: "load"});
+  const again = await list(a.page);
+  ok(JSON.stringify(again) === JSON.stringify(fresh) && fresh.length > 10, name + " 계획 · 옛 판이 저장한 오늘 계획을 새 날짜표로 다시 짬(" + fresh.length + "항목)", JSON.stringify(again.slice(0, 6)) + " vs " + JSON.stringify(fresh.slice(0, 6)));
+  const st = await a.page.evaluate(() => { const A = window.__sakubun, S = A.S(); return {sig: !!S.plan[A.today()].sig, y: JSON.stringify(S.plan["2026-12-07"])}; });
+  ok(st.sig && /"new":\["b2","b3"\]/.test(st.y) && !/sig/.test(st.y), name + " 계획 · 다시 짠 계획에는 표시가 붙고, 지난 날의 계획은 그대로", JSON.stringify(st));
+  ok(a.errs.length === 0, name + " 계획 · 스크립트 오류 0", a.errs.slice(0, 3).join(" | "));
+  await a.ctx.close();
+  // (2) 오늘 두 판을 한 뒤: 끝낸 것은 ✓로 남고, 나머지는 새 표대로(전체 수가 새 표와 같음)
+  const b = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");
+  const base = (await list(b.page)).map(x => x.replace(/:done$/, ""));
+  await b.page.evaluate(solverSrc(), {wrong: 0, seed: 3, maxSessions: 2});
+  const mid = await list(b.page);
+  await stale(b.page); await b.page.reload({waitUntil: "load"});
+  const after = await list(b.page);
+  ok(JSON.stringify(after) === JSON.stringify(mid) && mid.filter(x => /:done$/.test(x)).length === 2 && JSON.stringify(after.map(x => x.replace(/:done$/, ""))) === JSON.stringify(base),
+    name + " 계획 · 오늘 한 것은 ✓로 남고 나머지는 새 표대로", JSON.stringify(after.slice(0, 5)) + " vs " + JSON.stringify(mid.slice(0, 5)));
+  ok(b.errs.length === 0, name + " 계획 · (오늘 한 뒤) 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
   await b.ctx.close();
 }
 
@@ -615,9 +651,9 @@ async function testGloss(browser, name, url, lateState) {
     const badP = Object.keys(gl).filter(k => gl[k].g.some(x => !gp[x[0]] || gp[x[0]].u.indexOf(k) < 0));
     const qw = D.qw || {}, qplain = (D.qs || []).map(q => q.plain).concat(D.units.filter(u => u.q).map(u => u.q.plain));
     const qwMiss = qplain.filter(p => !qw[p]);
-    return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss("2026-12-07"), missAll: miss("2026-12-12"), badCz, badC, badP, nqw: Object.keys(qw).length, qwMiss};
+    return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss(Object.keys(D.days).sort()[0]), missAll: miss("2026-12-12"), badCz, badC, badP, nqw: Object.keys(qw).length, qwMiss};
   });
-  ok(info.miss7.length === 0, name + " · 풀이: 12/7까지 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
+  ok(info.miss7.length === 0, name + " · 풀이: 첫날(12/8) 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
   ok(info.badCz.length === 0 && info.badC.length === 0 && info.badP.length === 0, name + " · 풀이 자료: 빈칸 한 줄 수 · 끊어 읽기 조각 수 · 문법 포인트가 맞음", JSON.stringify([info.badCz, info.badC, info.badP]));
   ok(info.qwMiss.length === 0, name + " · 질문 낱말: 질문(예상 질문 + 단위의 질문) 전부에 있음", info.qwMiss.slice(0, 5).join(" | "));
   console.log("  풀이 " + info.n + "문장 · 문법 포인트 " + info.np + " · 질문 낱말 " + info.nqw + (info.missAll.length ? " · 풀이 없는 문장 " + info.missAll.length : ""));
@@ -653,8 +689,8 @@ async function testGloss(browser, name, url, lateState) {
     if (lateState && label !== "phone") {
       const b = await newPage(browser, {width: w, height: h}, url, LATE + "T10:00:00", lateState);
       const lg = await b.page.evaluate(solverSrc(), {wrong: 0.4, seed: 4, gl: true});
-      ok(lg.gl.bad.length === 0, name + " " + label + " · 12/9 단계마다 풀이가 맞는 때에 보임(" + lg.gl.n + "곳)", lg.gl.bad.slice(0, 4).join(" | "));
-      ok(b.errs.length === 0, name + " " + label + " · 12/9 풀이 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+      ok(lg.gl.bad.length === 0, name + " " + label + " · 12/10 단계마다 풀이가 맞는 때에 보임(" + lg.gl.n + "곳)", lg.gl.bad.slice(0, 4).join(" | "));
+      ok(b.errs.length === 0, name + " " + label + " · 12/10 풀이 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
       await b.ctx.close();
     }
   }
@@ -695,7 +731,7 @@ async function shots(browser, name, url, lateState) {
     await a.ctx.close();
     if (lateState) {
       const b = await newPage(browser, {width: w, height: h}, url, LATE + "T10:00:00", lateState);
-      await b.page.waitForTimeout(300); await b.page.screenshot({path: path.join(SHOTS, name + "-" + label + "-home-1208.png"), fullPage: true});
+      await b.page.waitForTimeout(300); await b.page.screenshot({path: path.join(SHOTS, name + "-" + label + "-home-late.png"), fullPage: true});
       await setNow(b.page, "2026-12-11T10:00:00");
       await b.page.waitForTimeout(300); await b.page.screenshot({path: path.join(SHOTS, name + "-" + label + "-home-1211.png")});
       await b.page.goto(url + "#/plan", {waitUntil: "load"}); await b.page.waitForTimeout(150);
@@ -780,9 +816,9 @@ async function testSW(browser, name) {
     console.log("== " + name + " ==");
     let late = null;
     if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss" || WHAT === "back") {
-      // 12/7까지 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
+      // 12/8·12/9를 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
       const c = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
-      await runDays(c.page, dayList(START, "2026-12-08"), 0.1, 11);
+      await runDays(c.page, dayList(START, "2026-12-09"), 0.1, 11);
       late = await c.page.evaluate(() => localStorage.getItem("sakubun-v6"));
       await c.ctx.close();
     }
@@ -790,17 +826,17 @@ async function testSW(browser, name) {
       const show = name === "WebKit";
       await testCourse(browser, url, 0.15, show);
       await testCourse(browser, url, 0, false);
-      await testSlip(browser, url, "하루 밀림(12/7)", ["2026-12-07"], {blocks: "2026-12-08", all: "2026-12-11"}, show);
       await testSlip(browser, url, "하루 밀림(12/8)", ["2026-12-08"], {blocks: "2026-12-09", all: "2026-12-11"}, show);
-      await testSlip(browser, url, "하루 밀림(12/9)", ["2026-12-09"], {blocks: "2026-12-08", all: "2026-12-11"}, show);
-      await testSlip(browser, url, "이틀 밀림(12/7·12/8)", ["2026-12-07", "2026-12-08"], {blocks: "2026-12-09", all: "2026-12-11"}, show);
+      await testSlip(browser, url, "하루 밀림(12/9)", ["2026-12-09"], {blocks: "2026-12-10", all: "2026-12-11"}, show);
+      await testSlip(browser, url, "하루 밀림(12/10)", ["2026-12-10"], {blocks: "2026-12-09", all: "2026-12-11"}, show);
+      await testSlip(browser, url, "이틀 밀림(12/8·12/9)", ["2026-12-08", "2026-12-09"], {blocks: "2026-12-10", all: "2026-12-11"}, show);
     }
     if (WHAT === "all" || WHAT === "resume") await testResume(browser, url);
     if (WHAT === "all" || WHAT === "q") await testQ(browser, url, late);
     if (WHAT === "all" || WHAT === "layout") await testLayout(browser, name, url, late);
     if (WHAT === "all" || WHAT === "gloss") await testGloss(browser, name, url, late);
     if (WHAT === "all" || WHAT === "back") await testBack(browser, name, url, late);
-    if (WHAT === "all" || WHAT === "seven") await testSeven(browser, name, url);
+    if (WHAT === "all" || WHAT === "seven") { await testSeven(browser, name, url); await testReplan(browser, name, url); }
     if (WHAT === "shots") await shots(browser, name, url, late);
     if (WHAT === "all" || WHAT === "audio") await testAudio(browser, url);
     if (WHAT === "all" || WHAT === "sw") await testSW(browser, name);
