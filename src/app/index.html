@@ -70,6 +70,14 @@ h2{font-size:21px;line-height:1.45;font-weight:500}
 .btn[disabled]{opacity:.35;cursor:not-allowed}
 .rvnote{margin:0 0 18px;padding:10px 14px;border-left:3px solid var(--ink-3);background:var(--soft);color:var(--ink-2);font:500 14.5px/1.55 var(--f-ko)}
 main.rv [aria-disabled="true"]{pointer-events:none}
+.vitem{border-top:1px solid var(--line);padding:14px 0}
+.vitem>summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:4px}
+.vitem>summary::-webkit-details-marker{display:none}
+.vitem>summary .vt{font-size:19px;line-height:1.5}
+.vitem>summary .vs{color:var(--ink-2);font:500 13.5px/1.5 var(--f-ko)}
+.vitem>summary::after{content:"+ 열기";color:var(--ink-3);font:500 12.5px/1 var(--f-ko);margin-top:2px}
+.vitem[open]>summary::after{content:"− 닫기"}
+.vitem .essay{margin-top:10px}
 .tasks li.go{cursor:pointer}
 .tasks li.go .tt{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px}
 .tasks li.go::after{content:"›";margin-left:6px;color:var(--ink-3);font-size:20px;line-height:1}

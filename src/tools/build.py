@@ -508,6 +508,14 @@ def main():
     for t in C.get("unseen", []):
         check_text(t["ja"], t["id"] + ".title", words, {}, need_dict=False)
         base = {"id": t["id"], "ja": ruby_html(t["ja"]), "jap": plain(t["ja"]), "ko": t["ko"], "tip": t.get("tip", "")}
+        if t.get("pri") is not None:   # 변형 연습에 내놓는 순서(작을수록 먼저)
+            base["p"] = int(t["pri"])
+        if t.get("tag"):
+            base["tag"] = t["tag"]
+        if t.get("of"):
+            if t["of"] not in by_id or by_id[t["of"]]["kind"] != "t":
+                err("%s: of=%s 는 작문 주제가 아님" % (t["id"], t["of"]))
+            base["of"] = t["of"]
         if t.get("same"):
             u = by_id.get(t["same"])
             if not u or u["kind"] != "t":

@@ -1,6 +1,6 @@
 /* 작문·면접 드릴 — 앱 자동 시험.
    node src/tests/run.cjs [site 폴더] [all|course|resume|layout|gloss|audio]
-   - course : 날짜표대로 12/8부터 날짜를 넘기며 매일 '오늘 할 것'을 끝까지 자동 풀이 + 하루·이틀 밀린 경우
+   - course : 날짜표대로 12/9부터 날짜를 넘기며 매일 '오늘 할 것'을 끝까지 자동 풀이 + 하루·이틀 밀린 경우
    - resume : 풀다가 새로고침 → 같은 자리 / 진도 코드 내보내기 → 다른 브라우저에서 가져오기
    - layout : 아이패드 가로·세로·폰에서 모든 화면 종류의 가로 넘침·버튼 보임 검사 + 화면 사진
    - gloss  : 풀이(끊어 읽기 · 문법 · 단어) 자료 검사, 단계마다 답을 보기 전에는 안 보이고 틀리면 한 줄이 보이는지, 다 펼쳐도 넘침·겹침 없음
@@ -217,7 +217,7 @@ async function newPage(browser, vp, url, nowIso, state) {
 const setNow = (page, iso) => page.evaluate(n => { localStorage.setItem("sakubun-now", n); window.__sakubun.reload(); }, iso);
 function addDays(s, n) { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 
-const START = "2026-12-08", LATE = "2026-12-10";   // 사흘 일정(12/7 밤): 12/8~12/10 + 12/11 전체 복습. 뒤쪽 화면 검사는 12/8·12/9를 한 상태로 12/10
+const START = "2026-12-09", LATE = "2026-12-10";   // 8판(12/8 밤): 12/9 · 12/10 + 12/11(출국 날). 뒤쪽 화면 검사는 12/9를 한 상태로 12/10
 async function runDays(page, days, wrong, seed0) {
   const rows = [];
   for (const d of days) {
@@ -241,8 +241,8 @@ async function testCourse(browser, url, wrong, show) {
   // 표대로(하루도 안 빠뜨림)
   const {ctx, page, errs} = await newPage(browser, {width: 1180, height: 820}, url, "2026-11-23T10:00:00");
   const info = await page.evaluate(() => { const D = window.__sakubun.D; return {exam: D.exam, days: D.days, total: D.order.length, skip: D.skip || [], nb: D.units.filter(u => u.kind === "b").length, nw: D.words.length}; });
-  // 시작 전(12/6 JLPT 날 · 12/7 쉰 날): 할 것이 없어야 함
-  for (const d of ["2026-11-29", "2026-12-06", "2026-12-07"]) {
+  // 시작 전(12/6 JLPT 날 · 12/7 · 12/8 쉰 날): 할 것이 없어야 함
+  for (const d of ["2026-11-29", "2026-12-06", "2026-12-07", "2026-12-08"]) {
     await setNow(page, d + "T10:00:00");
     const pre = await page.evaluate(() => ({n: window.__sakubun.tasks(window.__sakubun.today()).length, h1: document.querySelector("h1").textContent, btn: !!document.querySelector('main [data-act="next"], main [data-act="start"]')}));
     ok(pre.n === 0 && !pre.btn && /시작해요/.test(pre.h1), "시작 전 " + d + " · 할 것 없음, 시작 날짜 안내", JSON.stringify(pre));
@@ -254,7 +254,7 @@ async function testCourse(browser, url, wrong, show) {
     ok(r.after.every(t => t.done || t.off), tag + " · " + r.d + " 오늘 할 것이 전부 끝남", JSON.stringify(r.after.filter(t => !t.done)));
     ok(r.overflow.length === 0, tag + " · " + r.d + " 가로 넘침 없음", r.overflow.join(","));
     ok(["b", "t", "i", "e", "w"].every(k => r[k] === (row[k] || 0)), tag + " · " + r.d + " 새로 하는 양이 날짜표와 같음", JSON.stringify([r.b, r.t, r.i, r.e, r.w]) + " vs " + JSON.stringify(row));
-    ok(r.essay === (row.essay || 0) && r.mock === (row.mock || 0) && r.un === (row.un || 0), tag + " · " + r.d + " 통째 쓰기·면접 모의·처음 보는 주제 횟수가 날짜표와 같음", r.essay + "/" + r.mock + "/" + r.un);
+    ok(r.essay === (row.essay || 0) && r.mock === (row.mock || 0) && r.un === (row.un || 0), tag + " · " + r.d + " 통째 쓰기·면접 모의·작문 변형 횟수가 날짜표와 같음", r.essay + "/" + r.mock + "/" + r.un);
     {
       // 예상 질문: 표의 누적 수까지(면접 모의에서 해 본 것도 셈). 그날 시작할 때 해 본 수를 앞 줄에서 가져옴
       const i = rows.indexOf(r), prev = i > 0 ? rows[i - 1].qTried : 0;
@@ -265,15 +265,17 @@ async function testCourse(browser, url, wrong, show) {
     if (row.min) ok(r.min <= row.min * 1.1 + 2, tag + " · " + r.d + " 예상 시간이 표의 시간 안(+10%)", "약 " + r.min + "분 / 표 " + row.min + "분");
   });
   const get = d => rows.find(r => r.d === d) || {};
-  ok(get("2026-12-08").done >= 16, tag + " · 12/8에 블록 5개 + 만능 작문·장래 + 면접 답 7개 + 인사·시험 날 말", "누적 " + get("2026-12-08").done);
-  ok(get("2026-12-09").done >= 26, tag + " · 12/9까지 블록 8개 + 거의 확실히 나오는 면접 답 12개 + 패션관·명소", "누적 " + get("2026-12-09").done);
-  ok(get("2026-12-10").done === info.total, tag + " · 12/10까지 일정의 단위 전부 1회", "누적 " + get("2026-12-10").done + "/" + info.total);
+  ok(get("2026-12-09").done >= 16, tag + " · 12/9에 블록 6개 + 만능 작문 + 면접 답 8개 + 시험 날 말", "누적 " + get("2026-12-09").done);
+  ok(get("2026-12-10").done >= 27, tag + " · 12/10까지 블록 8개 + 만능 작문 + 면접 답 17개(거의 확실히 나오는 12개 포함) + 시험 날 말", "누적 " + get("2026-12-10").done);
+  ok(get("2026-12-11").done === info.total, tag + " · 12/11까지 일정의 단위 전부 1회", "누적 " + get("2026-12-11").done + "/" + info.total);
   ok(rows.every(r => r.hand === 0), tag + " · 손으로 쓰기·낱말 손글씨가 없음(손으로 쓰는 건 통째 쓰기만)", JSON.stringify(rows.map(r => r.hand)));
-  ok(rows.filter(r => r.d <= "2026-12-10").length === 3 && rows.filter(r => r.d <= "2026-12-10").every(r => r.essay === 1), tag + " · 12/8~12/10 날마다 작문 한 편", JSON.stringify(rows.map(r => r.essay)));
+  ok(get("2026-12-09").essay === 1 && get("2026-12-10").essay === 1 && !get("2026-12-11").essay, tag + " · 12/9 · 12/10 작문 한 편씩, 12/11은 손으로 쓰는 것 없음", JSON.stringify(rows.map(r => r.essay)));
   const skipDone = await page.evaluate(sk => sk.filter(id => (window.__sakubun.S().u[id] || {}).st === "done"), info.skip);
-  ok(info.skip.length === 3 && skipDone.length === 0, tag + " · 일정에서 뺀 주제(지망 이유 · 일본 문화 · 디자이너)는 안 나옴", JSON.stringify([info.skip, skipDone]));
+  ok(info.skip.length === 7 && skipDone.length === 0, tag + " · 주제 글 7개는 일정에 안 나옴(작문은 만능 작문 하나)", JSON.stringify([info.skip, skipDone]));
   const rest = get("2026-12-11");
-  ok(rest.b + rest.t + rest.i + rest.e + rest.w + rest.essay + rest.mock === 0 && rest.rev !== "-" && rest.steps > 30, tag + " · 12/11(출국 날)은 말로 하는 전체 복습만", JSON.stringify([rest.rev, rest.steps]));
+  ok(rest.b + rest.t + rest.w + rest.essay === 0 && rest.i === 10 && rest.e === 1 && rest.mock === 1 && rest.rev !== "-" && rest.steps > 30, tag + " · 12/11(출국 날)은 전체 복습(말로) + 인사·비상 문장 + 면접 답 10 + 모의", JSON.stringify([rest.i, rest.e, rest.mock, rest.rev, rest.steps]));
+  const lg = await page.evaluate(() => { const S = window.__sakubun.S(); return {un: S.log.un.map(x => x.t), essay: S.log.essay.map(x => x.t)}; });
+  ok(lg.un.slice(0, 5).join(",") === "n30,n28,n29,n31,n06" && lg.essay.every(t => t === "t16"), tag + " · 작문 변형은 나올 만한 주제부터(명소 → 장래 → 패션관 → 배우고 싶은 것 → 10년 뒤), 통째 쓰기는 만능 작문", JSON.stringify(lg));
   ok(/시험 날/.test(get(info.exam).h1 || ""), tag + " · 12/12 홈이 시험 날 화면", get(info.exam).h1);
   ok(errs.length === 0, tag + " · 스크립트 오류 0", errs.slice(0, 3).join(" | "));
   if (show) { console.log("  " + tag); rows.forEach(r => console.log("   " + r.d.slice(5) + "  블록 " + r.b + " · 주제 " + r.t + " · 면접 " + r.i + " · 인사 " + r.e + " · 글자 " + r.w + " · 복습 " + r.rev + " · 질문 " + r.qs + "(누적 " + r.qTried + ") · 통째 " + r.essay + " · 처음 " + r.un + " · 모의 " + r.mock + " · 약 " + r.min + "분(표 " + ((info.days[r.d] || {}).min || "-") + "분) · 누적 " + r.done + "/" + info.total)); }
@@ -456,7 +458,7 @@ async function testLayout(browser, name, url, lateState) {
       const lg = await b.page.evaluate(solverSrc(), {wrong: 0.2, seed: 9, checkBar: true});
       ok(lg.overflow.length === 0, name + " " + label + " · 12/10 화면 가로 넘침 없음", [...new Set(lg.overflow)].join(","));
       ok(lg.barHidden.length === 0, name + " " + label + " · 12/10 아래 버튼이 화면 안에 있음", [...new Set(lg.barHidden)].join(","));
-      ok(["essay", "mockq", "mockend", "pick", "qa", "unseen"].every(k => lg.kinds[k] > 0), name + " " + label + " · 12/10에 통째 쓰기·모의·블록 고르기·예상 질문·처음 보는 주제 화면이 나옴", JSON.stringify(lg.kinds));
+      ok(["essay", "mockq", "mockend", "qa", "unseen"].every(k => lg.kinds[k] > 0), name + " " + label + " · 12/10에 통째 쓰기·모의·예상 질문·작문 변형 화면이 나옴", JSON.stringify(lg.kinds));
       ok(b.errs.length === 0, name + " " + label + " · 12/10 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
       await b.ctx.close();
     }
@@ -527,7 +529,7 @@ async function testBack(browser, name, url, lateState) {
   ok(await c.page.$("main.rv") === null && await c.page.evaluate(() => window.__sakubun.S().sess.pos) === p0, name + " 앞 문제 · 다시 보는 중에 새로고침하면 지금 문제", String(p0));
   ok(c.errs.length === 0, name + " 앞 문제 · 스크립트 오류 0", c.errs.slice(0, 3).join(" | "));
   await c.ctx.close();
-  for (const [label, w, h, day, st] of [["12/8 아이패드", 820, 1180, START, null], ["12/8 폰", 390, 844, START, null], ["12/10 아이패드", 1180, 820, LATE, lateState]]) {
+  for (const [label, w, h, day, st] of [["12/9 아이패드", 820, 1180, START, null], ["12/9 폰", 390, 844, START, null], ["12/10 아이패드", 1180, 820, LATE, lateState]]) {
     if (day !== START && !st) continue;
     const d = await newPage(browser, {width: w, height: h}, url, day + "T10:00:00", st);
     const lg = await d.page.evaluate(solverSrc(), {wrong: 0.2, seed: 13, rv: 1, checkBar: true});
@@ -576,8 +578,8 @@ async function testSeven(browser, name, url) {
   // (2) 오늘 할 것을 눌러서 바로 시작 · 하던 것이 있으면 한 번 더 눌러야 바꿈
   const b = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");
   const B2 = b.page;
-  const t3 = await B2.evaluate(() => { const A = window.__sakubun, T = A.tasks(A.today()); return {id: T[2].id, title: T[2].title, n: T.length, go: document.querySelectorAll('.tasks li.go[data-act="task"]').length}; });
-  ok(t3.go === t3.n - 1 || t3.go === t3.n, name + " 오늘 할 것 · 할 수 있는 항목은 눌러서 시작(잠긴 것 빼고)", t3.go + "/" + t3.n);
+  const t3 = await B2.evaluate(() => { const A = window.__sakubun, T = A.tasks(A.today()); return {id: T[2].id, title: T[2].title, n: T.length, can: T.filter(t => !t.done && !t.off).length, go: document.querySelectorAll('.tasks li.go[data-act="task"]').length}; });
+  ok(t3.go === t3.can && t3.can >= t3.n - 3, name + " 오늘 할 것 · 할 수 있는 항목은 눌러서 시작(잠긴 것 빼고)", t3.go + "/" + t3.n);
   await B2.click('.tasks li[data-act="task"][data-i="2"]');
   ok(await B2.evaluate(() => location.hash) === "#/run" && await B2.evaluate(() => window.__sakubun.S().sess.id) === t3.id, name + " 오늘 할 것 · 셋째 항목을 누르면 그것부터", t3.title);
   await B2.click('header.top [data-act="home"]');
@@ -634,6 +636,59 @@ async function testReplan(browser, name, url) {
   await b.ctx.close();
 }
 
+async function testVar(browser, name, url, lateState) {
+  // (1) 작문 변형 보기(#/var): 주제 전부 · 1번(첫 문장만)/2번(답하는 문장 + 블록) · 나올 만한 것부터 · 폰에서 다 펼쳐도 넘침 없음
+  const a = await newPage(browser, {width: 390, height: 844}, url, START + "T10:00:00");
+  const P = a.page;
+  await P.click('main a[href="#/var"]');
+  const v = await P.evaluate(() => {
+    const D = window.__sakubun.D, items = [...document.querySelectorAll("main details.vitem[id]")];
+    items.forEach(d => { d.open = true; });
+    const ids = items.map(d => d.id.slice(2)), heads = [...document.querySelectorAll("main .sec-h")].map(x => x.textContent);
+    const one = D.unseen.filter(t => t.same).length, two = D.unseen.length - one;
+    return {n: items.length, total: D.unseen.length, ids, heads, one, two, essays: items.filter(d => d.querySelector(".essay")).length,
+      over: document.documentElement.scrollWidth > window.innerWidth + 1, u: items.filter(d => d.querySelector(".xs")).length};
+  });
+  ok(v.n === v.total && v.n >= 30 && v.essays === v.n, name + " 작문 변형 · 주제 " + v.total + "개가 다 있고 모범 글이 붙음", v.n + "/" + v.total + " · 글 " + v.essays);
+  ok(v.heads.some(x => /^1번/.test(x) && x.indexOf(v.one + "개") >= 0) && v.heads.some(x => /^2번/.test(x) && x.indexOf(v.two + "개") >= 0), name + " 작문 변형 · 1번(첫 문장만) " + v.one + "개 · 2번(답하는 문장 + 블록) " + v.two + "개로 나뉨", JSON.stringify(v.heads));
+  ok(v.ids.indexOf("n28") === 0 && v.ids.indexOf("n30") === v.one, name + " 작문 변형 · 두 묶음 다 나올 만한 주제가 맨 위(장래 하고 싶은 일 · 내 나라의 명소)", v.ids.slice(0, 3).join(",") + " … " + v.ids.slice(v.one, v.one + 3).join(","));
+  ok(v.u === v.n, name + " 작문 변형 · 주제마다 바꿔 쓰는 문장에 밑줄", v.u + "/" + v.n);
+  ok(!v.over, name + " 작문 변형 · 폰에서 다 펼쳐도 가로 넘침 없음");
+  // 일정에서 뺀 주제 화면 → 바꿔 쓴 글 → 뒤로
+  await P.goto(url + "#/u/t7", {waitUntil: "load"});
+  await P.waitForFunction(() => location.hash === "#/u/t7" && !!document.querySelector('main a[href="#/var/n30"]'), null, {timeout: 8000}).catch(() => {});
+  const t7 = await P.evaluate(() => ({link: !!document.querySelector('main a.btn.primary[href="#/var/n30"]'), note: /외우지 않아요/.test(document.querySelector("main").textContent), practice: !!document.querySelector('main [data-act="free"][data-u="t7"]')}));
+  ok(t7.link && t7.note && t7.practice, name + " 작문 변형 · 일정에서 뺀 주제 화면에 '외우지 않아요'와 '바꿔 쓴 글 보기'가 먼저", JSON.stringify(t7));
+  await P.click('main a[href="#/var/n30"]');
+  await P.waitForFunction(() => location.hash === "#/var/n30" && !!document.getElementById("v-n30"), null, {timeout: 8000}).catch(() => {});
+  const op = await P.evaluate(() => { const d = document.getElementById("v-n30"); return {open: !!(d && d.open), top: d ? Math.round(d.getBoundingClientRect().top) : null}; });
+  ok(op.open && op.top !== null && op.top < 200, name + " 작문 변형 · 바로 그 주제가 열린 채로 보임", JSON.stringify(op));
+  await P.click('header.top [data-act="back"]');
+  ok(await P.evaluate(() => location.hash) === "#/u/t7", name + " 작문 변형 · 뒤로 → 보던 주제 화면", await P.evaluate(() => location.hash));
+  ok(a.errs.length === 0, name + " 작문 변형 · 스크립트 오류 0", a.errs.slice(0, 3).join(" | "));
+  await a.ctx.close();
+  // (2) 12/9를 한 뒤: 통째 쓰기 둘째 편은 나올 만한 주제로 바꿔 쓰기, 변형 연습은 안 해 본 것 가운데 나올 만한 것부터
+  if (lateState) {
+    const b = await newPage(browser, {width: 820, height: 1180}, url, LATE + "T10:00:00", lateState);
+    const lg = await b.page.evaluate(() => { const S = window.__sakubun.S(); return {un: S.log.un.map(x => x.t), essay: S.log.essay.map(x => x.t)}; });
+    await b.page.goto(url + "#/free", {waitUntil: "load"});
+    await b.page.waitForFunction(() => location.hash === "#/free" && !!document.querySelector('[data-act="fr"][data-k="essay"]'), null, {timeout: 8000}).catch(() => {});
+    await b.page.click('[data-act="fr"][data-k="essay"]');
+    const e = await b.page.evaluate(() => { const c = document.querySelector("main h2").cloneNode(true); c.querySelectorAll("rt").forEach(r => r.remove()); return {h2: c.textContent, rules: /첫 문장만/.test(document.querySelector("main").textContent)}; });
+    ok(lg.essay.length === 1 && /名所/.test(e.h2) && e.rules, name + " 작문 변형 · 통째 쓰기 둘째 편은 '내 나라의 명소'로 바꿔 쓰기(바꾸는 법 안내)", JSON.stringify([lg, e.h2]));
+    await b.page.click('[data-act="e-start"]'); await b.page.click('[data-act="e-done"]');
+    const m = await b.page.evaluate(() => ({ess: document.querySelectorAll("main .essay").length, xs: document.querySelectorAll("main .essay .xs").length}));
+    ok(m.ess === 2 && m.xs > 0, name + " 작문 변형 · 다 쓰면 바꿔 쓴 모범 글(밑줄) + 만능 작문 그대로", JSON.stringify(m));
+    await b.page.goto(url + "#/free", {waitUntil: "load"});
+    await b.page.waitForFunction(() => location.hash === "#/free" && !!document.querySelector('[data-act="fr"][data-k="un"]'), null, {timeout: 8000}).catch(() => {});
+    await b.page.click('[data-act="fr"][data-k="un"]');
+    const u = await b.page.evaluate(() => { const c = document.querySelector("main h2").cloneNode(true); c.querySelectorAll("rt").forEach(r => r.remove()); return c.textContent; });
+    ok(lg.un.join(",") === "n30,n28" && /ファッション観/.test(u), name + " 작문 변형 · 다음 변형 연습은 '나의 패션관'", JSON.stringify([lg.un, u]));
+    ok(b.errs.length === 0, name + " 작문 변형 · (12/10) 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
+    await b.ctx.close();
+  }
+}
+
 async function testGloss(browser, name, url, lateState) {
   // 풀이: 자료 · 화면(아이패드 가로·세로, 폰) · 단계마다 보이는 때(답을 보기 전에는 안 보임)
   const a0 = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
@@ -653,7 +708,7 @@ async function testGloss(browser, name, url, lateState) {
     const qwMiss = qplain.filter(p => !qw[p]);
     return {n: Object.keys(gl).length, np: Object.keys(gp).length, miss7: miss(Object.keys(D.days).sort()[0]), missAll: miss("2026-12-12"), badCz, badC, badP, nqw: Object.keys(qw).length, qwMiss};
   });
-  ok(info.miss7.length === 0, name + " · 풀이: 첫날(12/8) 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
+  ok(info.miss7.length === 0, name + " · 풀이: 첫날(12/9) 외우는 문장에 풀이가 다 있음", info.miss7.join(","));
   ok(info.badCz.length === 0 && info.badC.length === 0 && info.badP.length === 0, name + " · 풀이 자료: 빈칸 한 줄 수 · 끊어 읽기 조각 수 · 문법 포인트가 맞음", JSON.stringify([info.badCz, info.badC, info.badP]));
   ok(info.qwMiss.length === 0, name + " · 질문 낱말: 질문(예상 질문 + 단위의 질문) 전부에 있음", info.qwMiss.slice(0, 5).join(" | "));
   console.log("  풀이 " + info.n + "문장 · 문법 포인트 " + info.np + " · 질문 낱말 " + info.nqw + (info.missAll.length ? " · 풀이 없는 문장 " + info.missAll.length : ""));
@@ -815,8 +870,8 @@ async function testSW(browser, name) {
     const browser = await launch();
     console.log("== " + name + " ==");
     let late = null;
-    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss" || WHAT === "back") {
-      // 12/8·12/9를 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
+    if (WHAT === "all" || WHAT === "course" || WHAT === "layout" || WHAT === "shots" || WHAT === "q" || WHAT === "gloss" || WHAT === "back" || WHAT === "var") {
+      // 12/9를 표대로 진행한 상태를 뒤쪽 화면 검사에 씀
       const c = await newPage(browser, {width: 1180, height: 820}, url, START + "T10:00:00");
       await runDays(c.page, dayList(START, "2026-12-09"), 0.1, 11);
       late = await c.page.evaluate(() => localStorage.getItem("sakubun-v6"));
@@ -826,10 +881,9 @@ async function testSW(browser, name) {
       const show = name === "WebKit";
       await testCourse(browser, url, 0.15, show);
       await testCourse(browser, url, 0, false);
-      await testSlip(browser, url, "하루 밀림(12/8)", ["2026-12-08"], {blocks: "2026-12-09", all: "2026-12-11"}, show);
       await testSlip(browser, url, "하루 밀림(12/9)", ["2026-12-09"], {blocks: "2026-12-10", all: "2026-12-11"}, show);
-      await testSlip(browser, url, "하루 밀림(12/10)", ["2026-12-10"], {blocks: "2026-12-09", all: "2026-12-11"}, show);
-      await testSlip(browser, url, "이틀 밀림(12/8·12/9)", ["2026-12-08", "2026-12-09"], {blocks: "2026-12-10", all: "2026-12-11"}, show);
+      await testSlip(browser, url, "하루 밀림(12/10)", ["2026-12-10"], {blocks: "2026-12-11", all: "2026-12-11"}, show);
+      await testSlip(browser, url, "이틀 밀림(12/9·12/10)", ["2026-12-09", "2026-12-10"], {blocks: "2026-12-11", all: "2026-12-11"}, show);
     }
     if (WHAT === "all" || WHAT === "resume") await testResume(browser, url);
     if (WHAT === "all" || WHAT === "q") await testQ(browser, url, late);
@@ -837,6 +891,7 @@ async function testSW(browser, name) {
     if (WHAT === "all" || WHAT === "gloss") await testGloss(browser, name, url, late);
     if (WHAT === "all" || WHAT === "back") await testBack(browser, name, url, late);
     if (WHAT === "all" || WHAT === "seven") { await testSeven(browser, name, url); await testReplan(browser, name, url); }
+    if (WHAT === "all" || WHAT === "var") await testVar(browser, name, url, late);
     if (WHAT === "shots") await shots(browser, name, url, late);
     if (WHAT === "all" || WHAT === "audio") await testAudio(browser, url);
     if (WHAT === "all" || WHAT === "sw") await testSW(browser, name);
