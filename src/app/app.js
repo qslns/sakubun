@@ -78,7 +78,7 @@ function phase(d) { return d < D.start ? "before" : d === D.exam ? "exam" : d > 
 function planLine() {
   const ds = Object.keys(D.days).sort(), hr = m => (Math.round(m / 30) / 2 + "").replace(".5", "시간 반").replace(/^(\d+)$/, "$1시간");
   const rest = ds.slice(1).map(d => D.days[d].min || 0), lo = Math.min.apply(null, rest), hi = Math.max.apply(null, rest);
-  return ds.length + "일 동안 해요. 첫날은 약 " + hr(D.days[ds[0]].min || 0) + ", 그 뒤로는 하루 " + hr(lo) + "~" + hr(hi) + "쯤이에요.";
+  return ds.length + "일 동안 해요. 첫날은 약 " + hr(D.days[ds[0]].min || 0) + ", 그 뒤로는 하루 " + (hr(lo) === hr(hi) ? hr(hi) : hr(lo) + "~" + hr(hi)) + "쯤이에요.";
 }
 const isRest = d => phase(d) === "on" && !D.days[d];   // 과정 안이지만 날짜표에 없는 날 = 일정을 비운 날(출국 날)
 const restName = d => (D.rest && D.rest[d]) || "";
@@ -103,11 +103,8 @@ function quotaK(k, d) {
   const base = Math.max(0, planned(k, d) - Math.max(0, done - prev));   // 미리 해 둔 만큼은 뺌
   const backlog = Math.max(0, prev - done);
   if (!backlog || !allowedDay(k, d)) return base;
-  // 7판: 밀린 블록은 바로 다음 날 전부(작문·면접의 뼈대), 나머지는 남은 날(12/11 출국 날까지)에 고르게 나눔
-  const end = k === "b" ? d : LAST;
-  let n = 0;
-  for (let x = d; x <= end; x = addDays(x, 1)) if (allowedDay(k, x)) n++;
-  return base + Math.ceil(backlog / Math.max(1, n));
+  // 9판(12/8 밤 본인 말: "다 보고 계속 복습"): 밀린 것은 종류와 상관없이 바로 다음 날 전부 — 빨리 다 본 뒤 남은 날은 복습
+  return base + backlog;
 }
 function newUnitsFor(d) {
   let out = [];
@@ -131,7 +128,11 @@ const qStuck = () => QS.filter(q => qrec(q.id).n > 0 && !qrec(q.id).ok);
 const qau = q => (S.set.qv === "k" && q.auk ? q.auk : q.au);   // 질문 목소리(설정): 나나미 / 게이타
 const ansSids = q => { let o = []; q.a.forEach(a => { if (a.s) o = o.concat(a.s); }); return o; };
 const ansClips = q => { let o = []; q.a.forEach(a => { o = o.concat(a.sa ? [a.sa.au] : a.s.map(s => SE[s].au)); }); return o; };
-const mockChains = () => QCH.filter(c => !c.proc && unitsOfQ(QI[c.main]).length > 0 && qKnown(QI[c.main]));   // 면접 모의에 낼 수 있는 묶음(큰 질문의 답을 외운 것)
+/* 9판: 면접 답은 '꼭 나오는 것'(묶음 1~6)만 외우고, 그 밖의 답(SKIP)은 외우지 않고 준비만 해 둠 — 나오면 아는 문장으로 짧게(대처) */
+const SKIPSET = {}; SKIP.forEach(u => { SKIPSET[u.id] = 1; });
+const qPrep = q => unitsOfQ(q).every(id => isDone(id) || SKIPSET[id]);   // 준비한 답이 있는지(외운 답이거나, 외우지 않는 참고 답)
+// 면접 모의에 낼 수 있는 묶음: 큰 질문의 답을 외운 것 + (9판) 외우지 않은 답의 B 묶음 — 대처 연습용
+const mockChains = () => QCH.filter(c => !c.proc && unitsOfQ(QI[c.main]).length > 0 && (qKnown(QI[c.main]) || c.cat === "B" && qPrep(QI[c.main])));
 const mockPool = () => mockChains().map(c => QI[c.main]);
 // 8판: 작문은 만능 작문 하나 + 변형. 변형 연습은 만능 작문(틀 문장 + 블록 ②①⑤)을 끝내면 열림(블록 8개를 다 기다리지 않음)
 const unReady = () => !!FRU && isDone(FRU.id) && FRU.blocks.every(isDone) && UNS.length > 0;
@@ -146,27 +147,39 @@ function markQ(id, ok) {
   r.n++; r.ok = ok ? 1 : 0; r.d = d;
   if (!ok) { r.m = (r.m || 0) + 1; ansSids(QI[id]).forEach(sid => { const x = S.s[sid] || (S.s[sid] = {m: 0}); x.m++; x.x = addDays(d, 1); }); }
 }
-function pickQs(n, onlyStuck) {   // 묶음 순서(나올 확률이 높은 것부터)로 큰 질문 → 이어지는 꼬리 질문. 답을 외운 것부터, 모자라면 막혔던 것 → 아직 안 외운 것
+/* 9판 예상 질문 순서: ① 처음과 끝(꼭 하는 말) ② 막혔을 때 ③ 꼭 나오는 질문(묶음 2~6)의 꼬리 질문 ④ 그 밖의 큰 질문(외우지 않은 답 → 대처)
+   ⑤ 처음 듣는 질문(준비한 답으로 돌려 말하기) ⑥ 일본 생활·시험 날 ⑦ 나머지. 꼭 나오는 큰 질문은 복습의 '질문 듣고 답하기'에서 날마다 하므로 맨 뒤.
+   ①~③은 외운 답이 있는 것만, ④부터는 준비한 답(외우지 않는 것도)이 있으면 */
+function qRank(q) {
+  const c = chOf(q);
+  if (c.proc) return c.cat === "A" ? 0 : 1;
+  if (c.cat === "A") return c.main === q.id ? 9 : 2;
+  if (c.cat === "B" && c.main === q.id) return 3;
+  if (/처음 듣는/.test(c.ko)) return 4;
+  return c.cat === "D" ? 5 : 6;
+}
+const qPos = q => { const c = chOf(q); return (c.no || 99) * 100 + Math.max(0, c.q.indexOf(q)); };
+function pickQs(n, onlyStuck) {
   if (onlyStuck) return qStuck().slice(0, n).map(q => q.id);
-  let out = [];
-  QCH.forEach(c => {
-    const m = QI[c.main];
-    if (out.length >= n || (!qKnown(m) && !qrec(m.id).n)) return;   // 큰 질문의 답을 아직 안 외운 묶음은 뒤로
-    c.q.forEach(q => { if (out.length < n && !qrec(q.id).n && qKnown(q)) out.push(q.id); });
-  });
+  let out = QM.filter(q => !qrec(q.id).n && (qRank(q) <= 2 ? qKnown(q) : qPrep(q)))
+    .sort((a, b) => qRank(a) - qRank(b) || qPos(a) - qPos(b)).slice(0, n).map(q => q.id);
   if (out.length < n) out = out.concat(qStuck().filter(q => out.indexOf(q.id) < 0).slice(0, n - out.length).map(q => q.id));
   if (out.length < n) out = out.concat(QM.filter(q => !qrec(q.id).n && out.indexOf(q.id) < 0).slice(0, n - out.length).map(q => q.id));
   return out;
 }
-function pickUnseen() {   // 변형 연습에 내놓을 주제: 덜 해 본 것 가운데 나올 만한 순서(실제로 나온 주제부터). 다 한 번씩 했으면 '막혔음'으로 끝난 주제를 먼저 다시.
-  const pool = UNS.filter(unOk);
-  if (!pool.length) return null;
-  const cnt = {}, lastOk = {};
+// 변형 연습에 내놓을 주제 n개: 덜 해 본 것 가운데 나올 만한 순서(실제로 나온 주제부터). 다 한 번씩 했으면 '막혔음'으로 끝난 주제를 먼저 다시. 한 판 안에서는 겹치지 않게.
+function pickUnseenN(n) {
+  const pool = UNS.filter(unOk), out = [], cnt = {}, lastOk = {};
   S.log.un.forEach(x => { cnt[x.t] = (cnt[x.t] || 0) + 1; lastOk[x.t] = x.ok; });
-  const min = Math.min.apply(null, pool.map(t => cnt[t.id] || 0));
-  if (min > 0) { const stuck = pool.filter(t => lastOk[t.id] === 0); if (stuck.length) return byPri(stuck)[0]; }
-  return byPri(pool.filter(t => (cnt[t.id] || 0) === min))[0];
+  for (let i = 0; i < n; i++) {
+    const p = pool.filter(t => out.indexOf(t) < 0);
+    if (!p.length) break;
+    const min = Math.min.apply(null, p.map(t => cnt[t.id] || 0)), stuck = min > 0 ? p.filter(t => lastOk[t.id] === 0) : [];
+    out.push(byPri(stuck.length ? stuck : p.filter(t => (cnt[t.id] || 0) === min))[0]);
+  }
+  return out;
 }
+const pickUnseen = () => pickUnseenN(1)[0] || null;
 function essayUn(u) {   // 만능 작문 통째 쓰기: 첫 편은 그대로 쓰고, 다음 편부터는 나올 만한 주제 하나로 바꿔 써 봄
   if (!u.fr) return "";
   const n = S.log.essay.filter(x => x.t === u.id).length, pool = byPri(UNS.filter(unOk));
@@ -178,11 +191,11 @@ const PSIG = (() => { const t = JSON.stringify([D.days, D.order]); let h = 5381;
 function planFor(d) {
   const old = S.plan[d];
   if (old && (old.sig === PSIG || d < today())) return old;
-  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 1), mock: extraCount("mock", d, 1), un: extraCount("un", d, 2), q: qQuota(d), q0: qTried(), rev: 0, rs: 0, sig: PSIG};
+  const P = {new: newUnitsFor(d), words: newWordsFor(d), essay: extraCount("essay", d, 1), mock: extraCount("mock", d, 1), un: extraCount("un", d, 5), q: qQuota(d), q0: qTried(), rev: 0, rs: 0, sig: PSIG};
   if (old) {   // 오늘 이미 끝낸 것은 목록에 남기고(✓), 복습을 한 만큼도 그대로 둠
     const did = (old.new || []).filter(id => U[id] && isDone(id));
     P.new = did.concat(P.new.filter(id => did.indexOf(id) < 0));
-    ["rev", "rs", "rb", "sw", "lt"].forEach(k => { if (old[k] != null) P[k] = old[k]; });
+    ["rev", "rs", "rb", "sw", "lt", "ag"].forEach(k => { if (old[k] != null) P[k] = old[k]; });
   }
   if (d >= D.start && d <= D.exam) { S.plan[d] = P; save(); }
   return P;
@@ -242,6 +255,20 @@ function buildReview(d) {
   sq.forEach((q, i) => { put([{t: "qa", q: q.id, k: i + 1, n: sq.length, g: "qa:" + q.id, st: "막힌 질문"}]); });
   // 7판: 낱말 손글씨 복습은 없음(손으로 쓰는 건 통째 쓰기만)
   return {steps: steps, nSent: steps.length, nWord: 0};
+}
+
+/* 9판: 전체 복습 두 번째 바퀴('한 번 더') — 날짜표 full: 2 인 날, 그날 마지막에 두 판. 끝낸 단위는 P.ag. 첫 바퀴(위)와 같은 말하기 */
+const AGAIN = [{id: "w", kinds: "tb", title: "한 번 더 · 만능 작문과 블록", sub: "문장 말하기"},
+  {id: "i", kinds: "ie", title: "한 번 더 · 면접 답과 인사", sub: "질문 듣고 답하기 · 문장 말하기"}];
+function againUnits(a) {
+  return COURSE.map((u, i) => ({u: u, i: i})).filter(x => a.kinds.indexOf(x.u.kind) >= 0 && isDone(x.u.id))
+    .sort((x, y) => a.kinds.indexOf(x.u.kind) - a.kinds.indexOf(y.u.kind) || x.i - y.i).map(x => x.u);
+}
+function againSteps(a, d) {
+  const ag = planFor(d).ag || {};
+  let st = [];
+  againUnits(a).filter(u => !ag[u.id]).forEach(u => { st = st.concat(sweepSteps(u, false, "ag:" + u.id, "한 번 더")); });
+  return st;
 }
 
 /* ---------- 연습 한 판(세션) 만들기 ---------- */
@@ -320,14 +347,18 @@ function buildSession(task) {
     if (!ids.length) return null;
     return makeSession("qs", "", task.title || (task.stuck ? "막힌 질문" : "예상 질문"), ids.map((id, i) => ({t: "qa", q: id, k: i + 1, n: ids.length, g: "qa:" + id, st: "질문"})));
   }
-  if (task.t === "un") {
+  if (task.t === "un") {   // 9판: 그날 몫을 한 판으로(주제 여러 개)
     if (!unReady()) return null;
-    const t = task.id ? UNI[task.id] : pickUnseen(); if (!t) return null;
-    return makeSession("un", t.id, "작문 변형 연습", [{t: "unseen", n: t.id, g: "un:" + t.id, st: "변형 연습"}]);
+    const ts = task.id ? [UNI[task.id]].filter(Boolean) : pickUnseenN(Math.max(1, task.n || 1)); if (!ts.length) return null;
+    return makeSession("un", ts.length === 1 ? ts[0].id : "", "작문 변형 연습" + (ts.length > 1 ? " " + ts.length + "개" : ""), ts.map((t, i) => ({t: "unseen", n: t.id, k: i + 1, m: ts.length, g: "un:" + t.id, st: "변형 연습"})));
+  }
+  if (task.t === "again") {   // 9판: 전체 복습 두 번째 바퀴
+    const a = AGAIN.filter(x => x.id === task.id)[0], st = a ? againSteps(a, today()) : [];
+    return st.length ? makeSession("again", a.id, a.title, st) : null;
   }
   return null;
 }
-/* 면접 모의: 묶음 3개(거의 확실한 것 2 + 그 밖 1) × (큰 질문 + 이어지는 꼬리 질문 1~2개) + 마지막 '질문 있습니까'.
+/* 면접 모의: 묶음 3개(거의 확실한 것 2 + 그 밖 1 — 9판은 외우지 않은 답의 질문) × (큰 질문 + 이어지는 꼬리 질문 1~2개) + 마지막 '질문 있습니까'.
    안 해 본 것·막혔던 것 먼저. 큰 질문은 가끔 바꿔 묻는 말로 나옴. */
 function mockSeq() {
   const pool = mockChains();
@@ -337,7 +368,7 @@ function mockSeq() {
   const sorted = pool.slice().sort((a, b) => sc[a.k] - sc[b.k]);
   const pick = sorted.filter(c => c.cat === "A").slice(0, 2);
   const rest = sorted.filter(c => pick.indexOf(c) < 0), other = rest.filter(c => c.cat === "B")[0];
-  if (other && Math.random() < 0.6) pick.push(other);
+  if (other) pick.push(other);   // 9판: 외우지 않은 답의 질문 하나를 늘 넣음(대처 연습)
   rest.forEach(c => { if (pick.length < 3 && pick.indexOf(c) < 0) pick.push(c); });
   const seq = [];
   shuffle(pick).forEach((c, i) => {
@@ -388,20 +419,24 @@ function tasks(d) {
     const got = qTried() - (P.q0 || 0), nT = Math.ceil(P.q / QBATCH), all = qTried() >= QM.length;
     for (let i = 0; i < nT; i++) {
       const upto = Math.min(P.q, (i + 1) * QBATCH), n = upto - i * QBATCH;
-      qts.push({t: "qs", n: n, done: all || got >= upto, title: "예상 질문 " + n + "개" + (nT > 1 ? " (" + (i + 1) + "/" + nT + ")" : ""), sub: "나올 확률이 높은 것부터 · 이어지는 질문까지", sec: n * SEC.qa});
+      qts.push({t: "qs", n: n, done: all || got >= upto, title: "예상 질문 " + n + "개" + (nT > 1 ? " (" + (i + 1) + "/" + nT + ")" : ""), sub: "꼭 하는 말부터", sec: n * SEC.qa});
     }
   }
-  for (let i = 0; i < (P.un || 0); i++) uns.push({t: "un", done: i < logCount("un", d), title: "작문 변형 연습" + (P.un > 1 ? " " + (i + 1) + "번째" : ""), sub: "주제를 보고 만능 작문을 어떻게 바꿀지", sec: SEC.unseen, off: !unReady()});
-  // 순서: 복습 첫 판 → 쓸 글자 → 새 단위 → 예상 질문 → (통째 쓰기와 남은 복습을 번갈아) → 처음 보는 주제 → 면접 모의
+  if (P.un) { const left = Math.max(0, P.un - logCount("un", d));   // 9판: 그날 몫을 한 판으로
+    uns.push({t: "un", n: left, done: !left, title: "작문 변형 연습" + (P.un > 1 ? " " + P.un + "개" : ""), sub: "주제 보고 바꾸는 법", sec: left * SEC.unseen, off: !unReady()}); }
+  const ags = [];
+  if ((dayRow(d).full || 0) >= 2) AGAIN.forEach(a => { const us = againUnits(a), st = againSteps(a, d);
+    ags.push({t: "again", id: a.id, done: us.length > 0 && !st.length, title: a.title, sub: a.sub, sec: sumSec(st), off: !us.length}); });
+  // 순서(9판): 복습 첫 판 → 쓸 글자 → 새 단위 → (통째 쓰기와 남은 복습을 번갈아) → 예상 질문 → 작문 변형 → 면접 모의 → 한 번 더(두 번째 바퀴)
   const mix = [];
   for (let i = 0; i < Math.max(essays.length, revs.length - 1); i++) { if (essays[i]) mix.push(essays[i]); if (revs[i + 1]) mix.push(revs[i + 1]); }
-  return revs.slice(0, 1).concat(words, units, qts, mix, uns, mocks);
+  return revs.slice(0, 1).concat(words, units, mix, qts, uns, mocks, ags);
 }
 const nextTask = d => tasks(d).filter(t => !t.done && !t.off)[0] || null;
 function liveSess() {
   const s = S.sess;
   if (!s || s.fin) return null;
-  if (s.kind === "review" && s.d !== today()) return null;
+  if ((s.kind === "review" || s.kind === "again") && s.d !== today()) return null;   // 복습은 그날 것만
   return s;
 }
 
@@ -656,7 +691,7 @@ function rowText(row, x) {   // 날짜표 한 줄을 말로
   if (row.un) p.push("작문 변형 " + row.un);
   if (row.mock) p.push("면접 모의" + (row.mock > 1 ? " " + row.mock + "번" : ""));
   if (row.blocks) p.push("블록 전부 손으로");
-  if (row.full) p.push("전체 복습");
+  if (row.full) p.push(row.full >= 2 ? "전체 복습 두 번" : "전체 복습");
   if (!p.length || row.only === "rev" && !row.full) p.push("복습만");
   return p.join(" · ");
 }
@@ -686,7 +721,7 @@ function tomorrowText(d) {
   if (row.essay) p.push("통째 쓰기 " + row.essay + "편");
   if (row.un) p.push("작문 변형 연습 " + row.un + "개");
   if (row.mock) p.push("면접 모의 " + row.mock + "번");
-  p.push(row.full ? "전체 복습" : "복습");
+  p.push(row.full >= 2 ? "전체 복습 두 번" : row.full ? "전체 복습" : "복습");
   return "내일: " + p.join(" · ");
 }
 const NAV = '<nav class="links"><a class="btn ghost" href="#/cards">면접 카드</a><a class="btn ghost" href="#/var">작문 변형</a><a class="btn ghost" href="#/q">예상 질문 전체</a><a class="btn ghost" href="#/list">전체 목록</a><a class="btn ghost" href="#/words">낱말 목록</a><a class="btn ghost" href="#/plan">날짜별 분량</a><a class="btn ghost" href="#/free">자유 연습</a>' +
@@ -895,7 +930,7 @@ V.qa = function (st) {
 };
 V.unseen = function (st) {
   const t = UNI[st.n];
-  let h = '<p class="eyebrow">작문 변형 연습' + vtag(t) + '</p><h2 class="ja">' + t.ja + '</h2><p class="ko sub">' + esc(t.ko) + " — 이 주제가 나왔다면?</p>";
+  let h = '<p class="eyebrow">작문 변형 연습' + (st.m > 1 ? " " + st.k + " / " + st.m : "") + vtag(t) + '</p><h2 class="ja">' + t.ja + '</h2><p class="ko sub">' + esc(t.ko) + " — 이 주제가 나왔다면?</p>";
   if (!st.shown) {
     h += '<ul class="plan3" style="margin-top:18px">' + VAR_RULES + '</ul><p class="inst" style="margin-top:14px">1번인지 2번인지 정하고, 주제에 답하는 첫 문장을 소리 내어 말해 보세요(「私の〜は、…です。」). 종이에 써 봐도 좋아요.</p>';
     return {body: h, bar: B("un-show", "정했어요 · 모범 글 보기", "primary")};
@@ -1006,6 +1041,7 @@ function groupDone(g, sess) {
   else if (k === "mock") { S.log.mock.push({d: d, n: sess.n1 || 0, ok: sess.ok1 || 0}); }
   else if (k === "un") { S.log.un.push({d: d, t: id, ok: cur().bad ? 0 : 1}); }
   if (k === "lt") { const P = planFor(d); (P.sw = P.sw || {})[id] = 1; }
+  if (k === "ag") { const P = planFor(d); (P.ag = P.ag || {})[id] = 1; }
   if (k === "lt" || k === "x" || k === "w") planFor(d).rev = 1;
 }
 
@@ -1070,15 +1106,20 @@ function showList() {
     h += '<h2 class="sec-h">' + kindName[k] + ' <span class="small">' + us.filter(u => isDone(u.id)).length + " / " + us.length + '</span></h2><div class="list">' +
       us.map(u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>").join("") + "</div>";
   });
-  if (SKIP.length) h += '<h2 class="sec-h">일정에서 뺀 작문 주제 <span class="small">외우지 않아요 · 나오면 만능 작문을 바꿔 써요</span></h2><p class="small"><a href="#/var">주제별로 바꾸는 법 보기 →</a></p><div class="list">' +
-    SKIP.map(u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>").join("") + "</div>";
+  const skRow = u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>";
+  const skI = SKIP.filter(u => u.kind === "i"), skT = SKIP.filter(u => u.kind !== "i");
+  // 9판: 꼭 나오는 질문(묶음 1~6) 밖의 면접 답은 외우지 않음 — 나오면 아는 문장으로 짧게
+  if (skI.length) h += '<h2 class="sec-h">외우지 않는 면접 답 <span class="small">나오면 아는 문장으로 짧게 · 예상 질문·면접 모의·면접 카드에서 대처 연습</span></h2><div class="list">' + skI.map(skRow).join("") + "</div>";
+  if (skT.length) h += '<h2 class="sec-h">일정에서 뺀 작문 주제 <span class="small">외우지 않아요 · 나오면 만능 작문을 바꿔 써요</span></h2><p class="small"><a href="#/var">주제별로 바꾸는 법 보기 →</a></p><div class="list">' + skT.map(skRow).join("") + "</div>";
   app.innerHTML = h + "</main>";
 }
 function showUnit(id) {
   const u = U[id];
   if (!u) { go("#/list"); return; }
   let h = '<header class="top">' + backBtns("#/list") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>" +
-    (SKIP.indexOf(u) >= 0 ? (() => { const vt = varOf(u.id); return '<p class="hint" style="margin-top:14px">이 글은 외우지 않아요. 이 주제가 나오면 만능 작문을 바꿔서 써요.</p>' +
+    (SKIP.indexOf(u) >= 0 && u.kind === "i" ? '<p class="hint" style="margin-top:14px">이 답은 통째로 외우지 않아요. 이 질문이 나오면 아래 답의 첫 문장처럼 짧게 말하고, 막히면 비상 문장으로 넘겨요.</p>' +
+      '<button class="btn wide" data-act="free" data-u="' + u.id + '" style="margin-top:10px">그래도 이 답을 연습하기</button>' :
+    SKIP.indexOf(u) >= 0 ? (() => { const vt = varOf(u.id); return '<p class="hint" style="margin-top:14px">이 글은 외우지 않아요. 이 주제가 나오면 만능 작문을 바꿔서 써요.</p>' +
       (vt ? '<a class="btn primary wide" href="#/var/' + vt.id + '" style="margin-top:10px">이 주제로 바꿔 쓴 글 보기</a>' : "") +
       '<button class="btn wide" data-act="free" data-u="' + u.id + '" style="margin-top:10px">그래도 이 글을 연습하기</button>'; })() :
     '<button class="btn primary wide" data-act="free" data-u="' + u.id + '" style="margin-top:14px">' + (isDone(u.id) ? "다시 연습하기" : "지금 연습하기") + "</button>");
