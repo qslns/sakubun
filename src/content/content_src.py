@@ -102,6 +102,22 @@ _QID = {q["id"]: q for q in L.QS}
 for _qid, _sel in ONE.items():
     _q = _QID[_qid]
     _q["a"] = [(_q["a"][x] if isinstance(x, int) else x) for x in _sel]
+# 15판(12/10): 연습하는 질문을 줄임 — 한 사람에게 돌아오는 질문은 많아야 예닐곱 개(세 명이 15~20분)인데 세는 질문이 120개였음.
+#   나올 가능성이 낮은 꼬리 질문 · 답이 다른 질문과 같은 것 · 스스로 답할 수 있는 가벼운 예/아니요 질문을 연습에서 뺌(x=1 — 목록의 '질문을 글로 보기'에서 읽기만).
+#   그 자리에 '가벼운 말에 반응하기'(c3_q.py 맨 끝 묶음)를 넣음. 묶음의 큰 질문과 면접 답 단위 27개의 질문은 빼지 않음.
+QX = ("A13 A14 A15 A16 A19 A21 A25 A27 A30 A35 A37 A38 A45 A48 A51 A57 "
+      "B07 B10 B11 B12 B14 B15 B20 B21 B22 B25 B27 B28 B34 B36 B40 B44 B45 B47 B49 B50 B52 B53 "
+      "C02 C06 D02 D03 D04 D07 D08 D14 D15 D16 D17 D18 D20").split()
+assert len(set(QX)) == len(QX) == 51
+_MAIN = {c["main"] for c in L.QCH}
+for _qid in QX:
+    _q = _QID[_qid]
+    assert _q.get("rel") == "fu" and _qid not in _MAIN, _qid          # 큰 질문 · 바꿔 묻는 말은 빼지 않음
+    assert not any(k.get("par") == _qid for k in L.QS), _qid           # 뺀 질문에 매달린 질문이 없음
+    _q["x"] = 1
+for _u in L.IV:   # 면접 답 단위의 질문은 연습에 남아 있어야 함
+    _uq = [_q for _q in L.QS if not _q.get("x") and any(isinstance(_a, str) and _a.split(":")[0] == _u["id"] for _a in _q["a"])]
+    assert _uq, _u["id"]
 # 남은 답에 뺀 문장이 없는지(단위만 적은 답은 그 단위의 남은 문장이 됨)
 for _q in L.QS:
     for _a in _q["a"]:

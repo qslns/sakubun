@@ -492,7 +492,7 @@ def main():
     for qq in C.get("qs", []):
         d = build_q(qq["id"], qq, words, used)
         d.update({"id": qq["id"], "cat": qq["cat"], "a": [x for x in (resolve(aa, qq["id"]) for aa in qq["a"]) if x]})
-        for k in ("par", "rel", "note", "ch"):
+        for k in ("par", "rel", "note", "ch", "x"):   # x = 연습에서 뺀 질문(15판 — 목록에서 읽기만)
             if qq.get(k):
                 d[k] = qq[k]
         if qq.get("hard"):
@@ -522,7 +522,7 @@ def main():
         if t.get("tag"):
             base["tag"] = t["tag"]
         if t.get("cp"):      # 12판: 주제를 베껴서 첫 문장을 쓰는 주제
-            base["cp"] = 1
+            base["cp"] = int(t["cp"])   # 1 = 「について、…」 · 2 = 「は、かばんを作ることです。」 · 3 = 「は、かばんを作りたいからです。」(15판)
         if t.get("of"):
             if t["of"] not in by_id or by_id[t["of"]]["kind"] != "t":
                 err("%s: of=%s 는 작문 주제가 아님" % (t["id"], t["of"]))

@@ -19,8 +19,8 @@ TIERS = [
     ("D", "가끔 나오는 질문 · 막혔을 때", "일반적인 것과 상황 대처"),
 ]
 
-# 면접 모의에서 '큰 질문'으로 뽑지 않는 묶음(절차 · 상황 대처)
-PROC = ("처음과 끝", "막혔을 때")
+# 면접 모의에서 '큰 질문'으로 뽑지 않는 묶음(절차 · 상황 대처 · 15판: 가벼운 말에 반응하기)
+PROC = ("처음과 끝", "막혔을 때", "가벼운 말")
 
 
 def apply(L):
@@ -56,6 +56,8 @@ def apply(L):
         ch = dict(k=key, cat=tier, ko=title, ev=ev, main=main["id"], ids=ids)
         if title.startswith(PROC):
             ch["proc"] = 1
+        if title.startswith("가벼운 말"):
+            ch["talk"] = 1   # 15판: 질문이 아닌 말에 한마디로 반응하는 묶음
         chains.append(ch)
     dropped = len(L.QS) - len(out)
     L.QS[:] = out
