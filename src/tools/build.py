@@ -712,13 +712,7 @@ def main():
     qmain = [x for x in qs if x.get("rel") != "var"]   # 세는 질문 = 큰 질문 + 이어지는 꼬리 질문(바꿔 묻는 말은 세지 않음)
     if qs and qsum < len(qmain):   # 7판: 질문은 '면접 카드'로 아무 때나 보고, 날짜표에는 꼬리 질문 몇 개씩만
         print("  · 날짜표 질문 훑기 %d개(전체 %d개는 면접 카드·예상 질문 화면에서)" % (qsum, len(qmain)))
-    wsum = sum(r.get("w", 0) for r in days.values())
-    if days and wsum and wsum != len(wordlist):   # 7판: 낱말 손글씨는 날짜표에서 뺌(wsum = 0)
-        lastw = max(d for d, r in days.items() if r.get("w"))
-        days[lastw]["w"] += len(wordlist) - wsum
-        warn("날짜표 쓸 글자 합 %d ≠ 낱말 %d → %s을 %d개로 맞춤" % (wsum, len(wordlist), lastw, days[lastw]["w"]))
-        if days[lastw]["w"] < 0:
-            err("날짜표 쓸 글자 수가 너무 많음")
+    # 11판: w = 그날 새로 배우는 한자 낱말의 상한(앱이 만능 작문에 필요한 낱말만 고름) — 낱말 수에 맞추지 않음
     for u in units:
         u["hw"] = [w["id"] for w in wordlist if w["u"] == u["id"]]
     strokes, missing = load_strokes(chars)
