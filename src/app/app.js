@@ -389,7 +389,7 @@ function buildSession(task) {
   if (task.t === "un") {   // 9판: 그날 몫을 한 판으로(주제 여러 개)
     if (!unReady()) return null;
     const ts = task.id ? [UNI[task.id]].filter(Boolean) : task.key ? (task.all ? KEYUN.filter(unOk) : pickKeyUn(Math.max(1, task.n || KEYUN.length))) : pickUnseenN(Math.max(1, task.n || 1)); if (!ts.length) return null;
-    return makeSession("un", ts.length === 1 ? ts[0].id : "", (task.key ? "주제별 바꿔 쓰기" : "작문 변형 연습") + (ts.length > 1 ? " " + ts.length + "개" : ""), ts.map((t, i) => ({t: "unseen", n: t.id, k: i + 1, m: ts.length, g: "un:" + t.id, st: "바꿔 쓰기"})));
+    return makeSession("un", ts.length === 1 ? ts[0].id : "", (task.key ? "주제별 첫 문장 쓰기" : "작문 변형 연습") + (ts.length > 1 ? " " + ts.length + "개" : ""), ts.map((t, i) => ({t: "unseen", n: t.id, k: i + 1, m: ts.length, g: "un:" + t.id, st: "첫 문장 쓰기"})));
   }
   if (task.t === "wrev") {   // 11판: 한자 쓰기 복습 — 어제까지 배운 낱말을 안 보고 한 번씩
     const d = today(), wd = planFor(d).wd || {}, ws = (task.free ? WNEED.filter(id => S.w[id]) : wordsLearned(d).filter(id => !wd[id]));
@@ -445,7 +445,7 @@ function stepSec(s) {
   if (s.t === "recall") return s.mode === "write" ? SEC.write : SEC.say;
   if (s.t === "essay") return s.timed ? 2400 : 1200;   // 30분 쓰기 + 모범 글과 비교
   if (s.t === "speak" && U[s.u].kind === "i") return 25 + 18 * U[s.u].s.length;
-  if (s.t === "unseen") return UNI[s.n].same ? 120 : 300;   // 11판: 바뀌는 문장만 손으로 — 첫 문장만(2분) · 답하는 문장과 끝 문장까지(5분)   // 10판: 면접 답은 한 문장(43초) · 두 문장(61초)
+  if (s.t === "unseen") return UNI[s.n].cp ? 75 : UNI[s.n].same ? 120 : 300;   // 12판: 첫 문장만 손으로 — 주제를 베껴 쓰기(1분쯤) · 외운 첫 문장(2분)   // 10판: 면접 답은 한 문장(43초) · 두 문장(61초)
   return SEC[s.t] || 0;
 }
 const sumSec = steps => steps.reduce((a, s) => a + stepSec(s), 0);
@@ -489,7 +489,7 @@ function tasks(d) {
     }
   });
   if (P.un) { const left = Math.max(0, P.un - logCount("un", d)), nx = pickKeyUn(left);   // 11판: 핵심 주제를 날마다 전부, 바뀌는 문장만 손으로
-    uns.push({t: "un", key: 1, n: left, done: !left, title: "주제별 바꿔 쓰기" + (P.un > 1 ? " " + P.un + "개" : ""), sub: "바뀌는 문장만 손으로", sec: left ? sumSec(nx.map(t => ({t: "unseen", n: t.id}))) : 0, off: !unReady()}); }
+    uns.push({t: "un", key: 1, n: left, done: !left, title: "주제별 첫 문장 쓰기" + (P.un > 1 ? " " + P.un + "개" : ""), sub: "첫 문장만 손으로", sec: left ? sumSec(nx.map(t => ({t: "unseen", n: t.id}))) : 0, off: !unReady()}); }
   const wrevs = [];
   if (dayRow(d).wr) { const pool = wordsLearned(d), wd = P.wd || {}, lw = pool.filter(id => !wd[id]);
     if (pool.length) wrevs.push({t: "wrev", done: !lw.length, title: "한자 복습 " + pool.length + "개", sub: "안 보고 한 번씩", sec: lw.length * SEC.hw}); }
@@ -678,15 +678,19 @@ function unseenHtml(t) {   // 처음 보는 주제의 모범 글. 밑줄 = 그 �
   return '<div class="essay">' + [t.fh ? xs(t.fh) : SE[t.f].html, body, t.lh ? xs(t.lh) : SE[t.l].html].map(p => '<p class="ja">' + p + "</p>").join("") + "</div>";
 }
 /* 8판: 작문은 만능 작문 하나를 조금 바꿔서 씀. 화면마다 같은 말로 보여 줌 */
-const VAR_RULES = "<li>1. 가방·학교·장래·유학 이야기로 답할 수 있는 주제 → <b>첫 문장만</b> 주제에 답하는 문장으로 바꿔요(「私の〜は、…です。」). 나머지는 만능 작문 그대로.</li>" +
-  "<li>2. 그 밖의 주제(옷·브랜드에 대한 생각 · 나라 · 일본 · 취미 · 가족 · 추억) → <b>첫 문장부터 주제에 답해요</b>(주제의 말을 넣어서) → 답하는 문장 1~3개 더 → 연결 문장(내 생각을 썼으면 ①, 사실·일상을 썼으면 ②. 이야기가 블록으로 바로 이어지면 빼요) → 블록 ② → ① → 끝 문장(나라·명소 / 패션관 / 일본 / 브랜드 주제는 주제로 돌아오는 끝 문장).</li>" +
-  "<li>3. 정말 아무것도 안 떠오를 때만 → 첫 문장의 「このテーマ」 자리에 <b>시험지의 주제를 그대로 베껴 써요</b>(「(주제)について、私は自分の経験から考えたことをかきます。」) → 블록 ② → ① → ⑤ → 끝 문장. 주제가 문장으로 나오면 「このテーマについて、…」 그대로.</li>" +
+/* 12판(12/9 22:23 본인 말: "너무 많은 문장을 쓸 수 있게 외우는 건 힘들어 · 작문 쪽을 손볼 필요 · 너가 잘 판단해서"): 어떤 주제든 바뀌는 것은 첫 문장 하나뿐 */
+const VAR_RULES = "<li>어떤 주제든 <b>첫 문장만</b> 바꿔요. 그 뒤는 언제나 만능 작문 그대로(블록 ② → ① → ⑤ → 끝 문장).</li>" +
+  "<li>1. 첫 문장을 외운 주제(명소 · 패션관 · 일본 문화 · 브랜드·디자이너 · 추억) → 그 문장으로 시작해요.</li>" +
+  "<li>2. 그 밖의 모든 주제 → 시험지의 주제를 <b>그대로 베껴서</b> 「(주제)について、私は自分の経験から考えたことをかきます。」로 시작해요.</li>" +
+  "<li>3. 주제가 길거나(14자를 넘거나) 문장으로 나오면 → 「このテーマについて、私は自分の経験から考えたことをかきます。」 그대로.</li>" +
+  "<li>외운 첫 문장이 안 떠오르면 2번처럼 주제를 베껴서 시작해도 돼요. 멈추지 않는 게 먼저예요.</li>" +
   "<li>주제에 있는 한자는 시험지를 보고 베껴요. 다른 한자가 안 떠오르면 히라가나로 쓰고 멈추지 않아요.</li>";
 const vtag = t => t.tag ? " · " + esc(t.tag) : "";
 const varOf = uid => UNS.filter(t => t.of === uid)[0] || null;   // 예전에 따로 외우던 주제 글 → 그 주제의 변형
 function unseenPlan(t) {
   if (t.same) {
-    let h = "<li>1번 방법: 만능 작문을 그대로 쓰고, <b>첫 문장만</b> 주제에 답하는 문장으로 바꿔요(밑줄): " + esc(t.fko || "") + "</li><li>" + esc(comboText(U[t.same])) + "</li>";
+    let h = (t.cp ? "<li>첫 문장: 시험지의 주제를 <b>그대로 베껴서</b> 써요" + (t.fh ? "(밑줄): " + esc(t.fko || "") : " — 이 주제는 길어서 「このテーマについて、…」 그대로") + "</li>"
+      : "<li>첫 문장만 <b>외운 문장</b>으로 바꿔요(밑줄): " + esc(t.fko || "") + "</li>") + "<li>그 뒤는 만능 작문 그대로: " + esc(comboText(U[t.same]).replace("첫 문장 → ", "")) + "</li>";
     if (t.sw) Object.keys(t.sw).forEach(sid => { h += "<li>본문 한 문장을 바꿔요(밑줄): " + esc(t.sw[sid].ko) + "</li>"; });
     if (t.lko) h += "<li>끝 문장도 주제로 돌아오게 바꿔요(밑줄): " + esc(t.lko) + "</li>";
     return h;
@@ -765,7 +769,7 @@ function rowText(row, x) {   // 날짜표 한 줄을 말로
   if (row.q) p.push("예상 질문 " + row.q);
   if (row.qall) p.push("예상 질문 전부");
   if (row.essay) p.push("만능 작문 쓰기 " + row.essay + "편");
-  if (row.un) p.push("주제별 바꿔 쓰기 " + row.un);
+  if (row.un) p.push("주제별 첫 문장 쓰기 " + row.un);
   if (row.mock) p.push("면접 모의" + (row.mock > 1 ? " " + row.mock + "번" : ""));
   if (row.blocks) p.push("블록 전부 손으로");
   if (row.full) p.push(row.full >= 2 ? "전체 복습 두 번" : "전체 복습");
@@ -797,7 +801,7 @@ function tomorrowText(d) {
   if (row.q) p.push("예상 질문 " + row.q + "개");
   if (row.qall) p.push("예상 질문 전부");
   if (row.essay) p.push("만능 작문 쓰기 " + row.essay + "편");
-  if (row.un) p.push("주제별 바꿔 쓰기 " + row.un + "개");
+  if (row.un) p.push("주제별 첫 문장 쓰기 " + row.un + "개");
   if (row.mock) p.push("면접 모의 " + row.mock + "번");
   p.push(row.full >= 2 ? "전체 복습 두 번" : row.full ? "전체 복습" : "복습");
   return "내일: " + p.join(" · ");
@@ -1012,17 +1016,19 @@ V.qa = function (st) {
 };
 V.unseen = function (st) {   // 11판: 주제(한자 그대로)를 읽고 → 바뀌는 문장만 종이에 쓰고 → 답과 비교
   const t = UNI[st.n], key = KEYUN.indexOf(t) >= 0;
-  const head = '<p class="eyebrow">' + (key ? "주제별 바꿔 쓰기" : "작문 변형 연습") + (st.m > 1 ? " " + st.k + " / " + st.m : "") + vtag(t) + "</p>";
+  const head = '<p class="eyebrow">' + (key ? "주제별 첫 문장 쓰기" : "작문 변형 연습") + (st.m > 1 ? " " + st.k + " / " + st.m : "") + vtag(t) + "</p>";
   const sent = (role, html, ko) => '<div class="sent"><span class="role">' + role + '</span><div class="row"><p class="jmid ja">' + html + '</p></div>' + (ko ? '<p class="ko sub">' + esc(ko) + "</p>" : "") + "</div>";
   if (!st.shown) {
     const h = head + '<h2 class="ja">' + esc(t.jap) + '</h2><details style="margin-top:8px"><summary class="small">주제 읽기 · 뜻 보기</summary><p class="jmid ja" style="margin-top:8px">' + t.ja + '</p><p class="ko sub">' + esc(t.ko) + "</p></details>" +
-      '<ul class="plan3" style="margin-top:18px"><li>시험지에는 주제가 이렇게 나와요. 먼저 무슨 주제인지 읽어 봐요.</li><li><b>바뀌는 문장만 종이에</b> 써요: ' + (t.same ? "주제에 답하는 첫 문장 하나." : "주제에 답하는 첫 문장 · 이어지는 답 문장 · 끝 문장.") + '</li><li>나머지는 쓰지 않고 순서만 떠올려요(' + (t.same ? "만능 작문 그대로" : (t.brn ? "연결 문장 → " : "") + t.blocks.map(b => "블록 " + CIRC[U[b].no - 1]).join(" → ")) + ").</li></ul>" +
+      '<ul class="plan3" style="margin-top:18px"><li>시험지에는 주제가 이렇게 나와요. 먼저 무슨 주제인지 읽어 봐요.</li><li><b>첫 문장만 종이에</b> 써요: ' +
+        (!t.same ? "주제에 답하는 첫 문장 · 이어지는 답 문장 · 끝 문장." : !t.cp ? "이 주제의 외운 첫 문장." : t.fh ? "주제를 그대로 베껴서 「(주제)について、私は自分の経験から考えたことをかきます。」" : "이 주제는 길어서 「このテーマについて、私は自分の経験から考えたことをかきます。」 그대로.") +
+        "</li><li>그 뒤는 만능 작문 그대로라서 쓰지 않아요(블록 ② → ① → ⑤ → 끝 문장).</li></ul>" +
       '<details style="margin-top:14px"><summary class="small">바꾸는 법 다시 보기</summary><ul class="plan3">' + VAR_RULES + "</ul></details>";
     return {body: h, bar: B("un-show", "다 썼어요 · 답 보기", "primary")};
   }
   let rows = "";
   if (t.same) {
-    rows += sent("첫 문장", t.fh || SE[U[t.same].s[0]].html, t.fko || "");
+    rows += sent(t.cp ? (t.fh ? "첫 문장 · 주제를 베껴서" : "첫 문장 · 「このテーマ」 그대로") : "첫 문장 · 외운 문장", t.fh || SE[U[t.same].s[0]].html, t.fko || SE[U[t.same].s[0]].ko);
     if (t.sw) Object.keys(t.sw).forEach(sid => { rows += sent("본문에서 바꾸는 문장", t.sw[sid].h, t.sw[sid].ko); });
     if (t.lh) rows += sent("끝 문장", t.lh, t.lko || "");
   } else {
@@ -1180,15 +1186,15 @@ function showCards() {
 
 /* ---------- 작문 변형 보기: 주제마다 만능 작문을 어떻게 바꾸는지(8판). 보기만 · 진도에는 안 들어감 ---------- */
 function showVar(open) {
-  const all = byPri(UNS), one = all.filter(t => t.same), two = all.filter(t => !t.same);
+  const all = byPri(UNS), one = all.filter(t => !t.cp), two = all.filter(t => t.cp);   // 12판: 첫 문장을 외우는 주제 / 주제를 베껴 쓰는 주제
   const item = t => '<details class="vitem" id="v-' + t.id + '"' + (t.id === open ? " open" : "") + '><summary><span class="vt ja">' + t.ja + '</span><span class="vs">' + esc(t.ko) + vtag(t) + "</span></summary>" +
     '<ul class="plan3">' + unseenPlan(t) + (t.tip ? "<li>" + esc(t.tip) + "</li>" : "") + "</ul>" + unseenHtml(t) + "</details>";
   let h = '<header class="top">' + backBtns("#/") + '<span class="rtitle">작문 변형</span><span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap">' +
     '<p class="eyebrow">작문은 만능 작문 하나로</p><h1>주제별로 바꾸는 법</h1><ul class="plan3" style="margin-top:14px">' + VAR_RULES + "</ul>" +
     (FRU ? '<details class="vitem"><summary><span class="vt">만능 작문 그대로</span><span class="vs">' + FRU.n + "자 · " + esc(comboText(FRU)) + "</span></summary>" + essayHtml(FRU) + "</details>" : "") +
-    '<h2 class="sec-h">1번 · 첫 문장만 바꾸기 <span class="small">' + one.length + "개</span></h2>" + one.map(item).join("") +
-    '<h2 class="sec-h">2번 · 답하는 문장 + 블록 2개 <span class="small">' + two.length + "개</span></h2>" + two.map(item).join("") +
-    '<p class="small" style="margin-top:22px">나올 만한 주제(실제로 나온 것 · 전해 들은 것)부터 적었어요. 밑줄은 그 자리에서 쓰는 문장이에요.</p></main>';
+    '<h2 class="sec-h">첫 문장을 외우는 주제 <span class="small">' + one.length + "개</span></h2>" + one.map(item).join("") +
+    '<h2 class="sec-h">주제를 베껴 쓰는 주제 <span class="small">' + two.length + "개 · 외울 것 없음</span></h2>" + two.map(item).join("") +
+    '<p class="small" style="margin-top:22px">나올 만한 주제(실제로 나온 것 · 전해 들은 것)부터 적었어요. 밑줄이 바뀌는 첫 문장이에요.</p></main>';
   app.innerHTML = h;
   if (open) { const el = document.getElementById("v-" + open); if (el) setTimeout(() => el.scrollIntoView({block: "start"}), 0); }
 }
@@ -1257,7 +1263,7 @@ function showFree() {   // 11판(12/9 21:31 "자유 연습은 중요도순으로
   h += row("ivall", ivn > 0, "1. 면접 답 한 바퀴", "질문 " + ivn + "개 · 듣고 한 문장으로", "면접 답을 외우면 열려요");
   h += row("qa", qa > 0, "2. 예상 질문 · 꼭", qa + "개 · 꼭 하는 말 · 꼬리 질문", "답을 외우면 열려요");
   h += row("essay", ready, "3. 만능 작문 쓰기 (30분)", S.log.essay.length + "편 씀", lock);
-  h += row("key", unReady(), "4. 주제별 바꿔 쓰기", "핵심 주제 " + KEYUN.length + "개", lock);
+  h += row("key", unReady(), "4. 주제별 첫 문장 쓰기", "핵심 주제 " + KEYUN.length + "개", lock);
   h += row("coreall", !!FRU && isDone(FRU.id), "5. 만능 작문 문장 말하기", "틀 문장 + 블록 ② ① ⑤", lock);
   h += row("wrev", wl > 0, "6. 한자 쓰기", "배운 낱말 " + wl + "개", "한자 낱말을 배우면 열려요");
   h += row("mock", mp >= 5, "7. 면접 모의 (질문 8개쯤)", S.log.mock.length + "번 함", "답을 외운 질문이 5개가 되면 열려요");
@@ -1273,15 +1279,15 @@ function showExam() {   // 11판: 시험장에서 기다리면서 볼 것 — �
   const em = D.units.filter(u => u.kind === "e"), ivs = COURSE.filter(u => u.kind === "i");
   const line = (role, html) => '<div class="sent"><span class="role">' + role + '</span><div class="row"><p class="jmid ja">' + html + "</p></div></div>";
   let h = topHome(true) + '<main class="wrap"><p class="eyebrow">시험 날 볼 것</p><h1>기다리면서 이것만</h1><ul class="checks">' +
-    "<li>1. 작문: 첫 문장은 늘 주제의 말로 시작해요. 가방·학교·장래·유학 주제면 첫 문장만 바꾸고(「私の〜は、…です。」) 만능 작문 그대로.</li>" +
-    "<li>2. 그 밖의 주제면 주제에 답하는 문장 1~3개 → 블록 ② → ① → 끝 문장. 정말 안 떠오르면 주제를 베껴서 「(주제)について、私は自分の経験から考えたことをかきます。」로 시작해요.</li>" +
+    "<li>1. 작문: 어떤 주제든 첫 문장만 바꾸고, 그 뒤는 만능 작문 그대로(블록 ② → ① → ⑤ → 끝 문장).</li>" +
+    "<li>2. 첫 문장: 외운 주제(명소 · 패션관 · 일본 문화 · 브랜드·디자이너 · 추억)는 그 문장, 그 밖은 주제를 베껴서 「(주제)について、私は自分の経験から考えたことをかきます。」. 주제가 길거나 문장으로 나오면 「このテーマについて、…」 그대로.</li>" +
     "<li>3. 주제의 한자는 시험지를 보고 베껴요. 한자가 안 떠오르면 히라가나로 쓰고 멈추지 않아요. 끝 문장은 꼭 써요.</li>" +
     "<li>4. 면접: 질문 하나에 한 문장. 못 알아들으면 아래 문장으로 다시 물어요.</li>" +
     "<li>5. 처음 듣는 질문은 가장 가까운 준비한 답 한 문장으로. 앞에서 한 말과 같으면 「先ほども言いましたが、」를 붙여요.</li></ul>";
   if (FRU) h += '<h2 class="sec-h">만능 작문</h2>' + essayHtml(FRU);
-  if (KEYUN.length) { h += '<h2 class="sec-h">주제별로 바뀌는 문장 <span class="small">나올 만한 순서</span></h2>';
-    KEYUN.forEach(t => { h += line(esc(t.ko) + (t.same ? " · 첫 문장만" : " · 첫 문장"), t.fh || SE[t.f || U[t.same].s[0]].html);
-      if (!t.same) { t.x.forEach(x => { h += line("　답 문장", x.html); }); if (t.lh) h += line("　끝 문장", t.lh); } }); }
+  const mem = byPri(UNS.filter(t => !t.cp && t.fh));   // 12판: 첫 문장을 외우는 주제(나올 만한 순서)
+  if (mem.length) h += '<h2 class="sec-h">첫 문장을 외운 주제 <span class="small">그 밖의 주제는 주제를 베껴서</span></h2>' + mem.map(t => line(esc(t.ko), t.fh)).join("") +
+    (FRU ? line("그 밖의 모든 주제 — 「このテーマ」 자리에 주제를 베껴 써요", SE[FRU.s[0]].html) : "");
   h += '<h2 class="sec-h">면접 · 한 문장 답 <span class="small">나올 확률이 높은 순서</span></h2>' +
     ivs.map(u => '<div class="sent"><span class="role">' + esc(u.ko) + '</span>' + u.s.map(x => '<div class="row"><p class="jmid ja">' + SE[x].html + "</p>" + playBtn([SE[x].au]) + "</div>").join("") + "</div>").join("");
   em.forEach(u => { h += '<h2 class="sec-h">' + esc(u.ko) + "</h2>" + u.s.map(s => sentRow(s, false, false, true)).join(""); });

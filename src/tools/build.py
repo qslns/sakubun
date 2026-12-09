@@ -299,6 +299,7 @@ def main():
     words = C.get("words", {})
     used = {}
     sents, units = {}, []
+    off_sids = []   # 만들지 않는 문장(면접 답에서 뺀 문장 · 쓰지 않는 틀 문장)
 
     def add_unit(u):
         own = [x for x in u["s"] if not sents[x].get("ref")]
@@ -346,6 +347,9 @@ def main():
         xs = []
         for i, s in enumerate(t.get("extra", []), 1):
             sid = "%s.x%d" % (uid, i)
+            if s.get("off"):      # 12판: 쓰지 않는 틀 문장(연결·의견). 번호는 그대로 두고 만들지 않음
+                off_sids.append(sid)
+                continue
             sents[sid] = build_sentence(sid, s, words, used)
             sents[sid]["u"] = uid
             sents[sid]["role"] = "이 주제 전용"
@@ -409,8 +413,7 @@ def main():
              "blocks": [it["b"] for it in body if "b" in it], "n": n, "rows": rows}
         add_unit(u)
 
-    off_sids = []   # 10판: 일정에서 뺀 면접 문장(한 질문에 한 문장). 번호는 그대로 두고 만들지 않음
-    for it in C.get("iv", []):
+    for it in C.get("iv", []):   # off = 10판: 일정에서 뺀 면접 문장(한 질문에 한 문장). 번호는 그대로 두고 만들지 않음
         uid = it["id"]
         sids = []
         for i, s in enumerate(it["s"], 1):
@@ -518,6 +521,8 @@ def main():
             base["p"] = int(t["pri"])
         if t.get("tag"):
             base["tag"] = t["tag"]
+        if t.get("cp"):      # 12판: 주제를 베껴서 첫 문장을 쓰는 주제
+            base["cp"] = 1
         if t.get("of"):
             if t["of"] not in by_id or by_id[t["of"]]["kind"] != "t":
                 err("%s: of=%s 는 작문 주제가 아님" % (t["id"], t["of"]))

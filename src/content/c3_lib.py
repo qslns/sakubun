@@ -109,7 +109,7 @@ def X(ja, ko, st="ok"):
     return dict(ja=furi.plain_part(ja.replace(" ", "")), ko=ko, st=st)
 
 
-def unseen(ja, ko, same=None, xs=(), blocks=(), br=1, tip="", src="", first=None, last=None, swap=None, sub=None, pri=None, tag="", of=None):
+def unseen(ja, ko, same=None, xs=(), blocks=(), br=1, tip="", src="", first=None, last=None, swap=None, sub=None, pri=None, tag="", of=None, cp=None):
     """처음 보는 주제.
     same="t14"  → 준비한 주제와 같은 글로 씀. first=X(...) 첫 문장을 주제의 말로 · last=X(...) 끝 문장도 주제로 돌아오게 ·
                   swap={"b3.3": X(...)} 본문의 한 문장을 바꿈. (바꾼 문장은 외우는 문장이 아니라 시험장에서 고쳐 쓰는 보기)
@@ -120,4 +120,4 @@ def unseen(ja, ko, same=None, xs=(), blocks=(), br=1, tip="", src="", first=None
     tag          → 화면에 붙이는 출처 한 줄(실제로 나온 주제 · 전해 들은 주제 · 보기로 든 주제).
     of="t3"      → 예전에 따로 외우던 주제 글(지금은 일정에서 뺀 것)과 같은 주제일 때 그 단위 id."""
     UNSEEN.append(dict(id="n%02d" % (len(UNSEEN) + 1), ja=furi.plain_part(ja), ko=ko, same=same, xs=list(xs),
-                       body=list(blocks), br=int(br), tip=tip, src=src, first=first, last=last, swap=dict(swap or {}), sub=sub, pri=pri, tag=tag, of=of))
+                       body=list(blocks), br=int(br), tip=tip, src=src, first=first, last=last, swap=dict(swap or {}), sub=sub, pri=pri, tag=tag, of=of, cp=cp))   # cp = 주제를 베껴 쓰는 주제(12판)

@@ -270,8 +270,8 @@ async function testCourse(browser, url, wrong, show) {
   const get = d => rows.find(r => r.d === d) || {};
   ok(get("2026-12-09").done === info.total && info.total === 38, tag + " · 12/9에 외울 것 전부(블록 8 + 만능 작문 + 면접 답 27(한 문장씩) + 인사·비상 문장 + 시험 날 말)", "누적 " + get("2026-12-09").done + "/" + info.total);
   const wn = await page.evaluate(() => { const A = window.__sakubun, S = A.S(); return {need: A.WNEED.length, got: A.WNEED.filter(id => S.w[id]).length, other: Object.keys(S.w).filter(id => A.WNEED.indexOf(id) < 0).length, key: A.KEYUN.map(t => t.id).join(",")}; });
-  ok(wn.need >= 55 && wn.got === wn.need && wn.other === 0 && rows.slice(0, 3).every(r => r.hand > 0), tag + " · 한자 쓰기: 만능 작문·핵심 주제에 나오는 낱말만, 사흘 안에 전부 배움", JSON.stringify(wn) + " " + JSON.stringify(rows.map(r => r.hand)));
-  ok(get("2026-12-10").wd >= 20 && get("2026-12-11").wd >= 40 && get("2026-12-11").wd === wn.need - get("2026-12-11").wnew, tag + " · 한자 쓰기 복습: 어제까지 배운 낱말을 날마다 전부", JSON.stringify(rows.map(r => [r.wnew, r.wd])));
+  ok(wn.need >= 45 && wn.got === wn.need && wn.other === 0 && rows.slice(0, 3).every(r => r.hand > 0), tag + " · 한자 쓰기: 만능 작문·핵심 주제에 나오는 낱말만, 사흘 안에 전부 배움", JSON.stringify(wn) + " " + JSON.stringify(rows.map(r => r.hand)));
+  ok(get("2026-12-10").wd === get("2026-12-09").wnew && get("2026-12-11").wd === get("2026-12-09").wnew + get("2026-12-10").wnew && get("2026-12-11").wd === wn.need - get("2026-12-11").wnew, tag + " · 한자 쓰기 복습: 어제까지 배운 낱말을 날마다 전부", JSON.stringify(rows.map(r => [r.wnew, r.wd])));
   ok(get("2026-12-09").essay === 2 && get("2026-12-10").essay === 2 && get("2026-12-11").essay === 2, tag + " · 만능 작문 쓰기 날마다 2편", JSON.stringify(rows.map(r => r.essay)));
   const skipDone = await page.evaluate(sk => sk.filter(id => (window.__sakubun.S().u[id] || {}).st === "done"), info.skip);
   ok(info.skip.length === 7 && skipDone.length === 0, tag + " · 주제 글 7개는 일정에 안 나옴(작문은 만능 작문 하나)", JSON.stringify([info.skip.length, skipDone]));
@@ -659,14 +659,14 @@ async function testVar(browser, name, url, lateState) {
     const D = window.__sakubun.D, items = [...document.querySelectorAll("main details.vitem[id]")];
     items.forEach(d => { d.open = true; });
     const ids = items.map(d => d.id.slice(2)), heads = [...document.querySelectorAll("main .sec-h")].map(x => x.textContent);
-    const one = D.unseen.filter(t => t.same).length, two = D.unseen.length - one;
-    return {n: items.length, total: D.unseen.length, ids, heads, one, two, essays: items.filter(d => d.querySelector(".essay")).length,
+    const one = D.unseen.filter(t => !t.cp).length, two = D.unseen.length - one, nofh = D.unseen.filter(t => !t.fh).length, same = D.unseen.filter(t => t.same).length;
+    return {n: items.length, total: D.unseen.length, ids, heads, one, two, nofh, same, essays: items.filter(d => d.querySelector(".essay")).length,
       over: document.documentElement.scrollWidth > window.innerWidth + 1, u: items.filter(d => d.querySelector(".xs")).length};
   });
   ok(v.n === v.total && v.n >= 30 && v.essays === v.n, name + " 작문 변형 · 주제 " + v.total + "개가 다 있고 모범 글이 붙음", v.n + "/" + v.total + " · 글 " + v.essays);
-  ok(v.heads.some(x => /^1번/.test(x) && x.indexOf(v.one + "개") >= 0) && v.heads.some(x => /^2번/.test(x) && x.indexOf(v.two + "개") >= 0), name + " 작문 변형 · 1번(첫 문장만) " + v.one + "개 · 2번(답하는 문장 + 블록) " + v.two + "개로 나뉨", JSON.stringify(v.heads));
-  ok(v.ids.indexOf("n28") === 0 && v.ids.indexOf("n30") === v.one, name + " 작문 변형 · 두 묶음 다 나올 만한 주제가 맨 위(장래 하고 싶은 일 · 내 나라의 명소)", v.ids.slice(0, 3).join(",") + " … " + v.ids.slice(v.one, v.one + 3).join(","));
-  ok(v.u === v.n, name + " 작문 변형 · 주제마다 바꿔 쓰는 문장에 밑줄", v.u + "/" + v.n);
+  ok(v.same === v.total && v.heads.some(x => /^첫 문장을 외우는 주제/.test(x) && x.indexOf(v.one + "개") >= 0) && v.heads.some(x => /^주제를 베껴 쓰는 주제/.test(x) && x.indexOf(v.two + "개") >= 0) && v.one >= 7 && v.one <= 10, name + " 작문 변형 · 전부 '첫 문장만 바꾸기': 첫 문장을 외우는 주제 " + v.one + "개 · 주제를 베껴 쓰는 주제 " + v.two + "개", JSON.stringify(v.heads));
+  ok(v.ids.indexOf("n30") === 0 && v.ids.indexOf("n28") === v.one, name + " 작문 변형 · 두 묶음 다 나올 만한 주제가 맨 위(내 나라의 명소 · 장래 하고 싶은 일)", v.ids.slice(0, 3).join(",") + " … " + v.ids.slice(v.one, v.one + 3).join(","));
+  ok(v.u === v.n - v.nofh && v.nofh <= 6, name + " 작문 변형 · 주제마다 바뀌는 첫 문장에 밑줄(주제가 길어 「このテーマ」 그대로 쓰는 " + v.nofh + "개 빼고)", v.u + "/" + v.n);
   ok(!v.over, name + " 작문 변형 · 폰에서 다 펼쳐도 가로 넘침 없음");
   // 일정에서 뺀 주제 화면 → 바꿔 쓴 글 → 뒤로
   await P.goto(url + "#/u/t7", {waitUntil: "load"});
@@ -692,14 +692,14 @@ async function testVar(browser, name, url, lateState) {
       return b.page.evaluate(() => { const c = document.querySelector("main h2").cloneNode(true); c.querySelectorAll("rt").forEach(r => r.remove()); return {h2: c.textContent, rules: /첫 문장만/.test(document.querySelector("main").textContent)}; });
     };
     const e = await free("essay");
-    ok(lg.essay.length === 2 && /名所/.test(e.h2) && e.rules, name + " 작문 변형 · 12/9에 두 편(장래 · 배우고 싶은 것) → 셋째 편은 '내 나라의 명소'로 바꿔 쓰기(바꾸는 법 안내)", JSON.stringify([lg.essay, e.h2]));
+    ok(lg.essay.length === 2 && /学びたいこと/.test(e.h2) && e.rules, name + " 작문 변형 · 12/9에 두 편(장래 · 명소) → 셋째 편은 '이 학교에서 배우고 싶은 것'(바꾸는 법 안내)", JSON.stringify([lg.essay, e.h2]));
     const cp = await b.page.evaluate(() => { const d = document.querySelector("main details.vitem"); return !!d && /글 보면서 쓰기/.test(d.textContent) && !!d.querySelector(".essay .xs"); });
     ok(cp, name + " 작문 변형 · 쓰기 전에 '글 보면서 쓰기'(보고 베껴 쓰기)를 펼 수 있음");
     await b.page.click('[data-act="e-start"]'); await b.page.click('[data-act="e-done"]');
     const m = await b.page.evaluate(() => ({ess: document.querySelectorAll("main .essay").length, xs: document.querySelectorAll("main .essay .xs").length, f: (document.querySelector("main .essay p") || {}).textContent || ""}));
-    ok(m.ess === 2 && m.xs >= 2 && !/このテーマ/.test(m.f), name + " 작문 변형 · 바꿔 쓴 모범 글은 첫 문장부터 주제에 답하고(「このテーマ」 없음) 끝 문장도 주제로 + 만능 작문 그대로", JSON.stringify(m));
+    ok(m.ess === 2 && m.xs === 1 && !/このテーマ/.test(m.f) && /ことについて、/.test(m.f), name + " 작문 변형 · 바꿔 쓴 모범 글은 첫 문장만 다름(주제를 베껴 쓴 문장에 밑줄) + 만능 작문 그대로", JSON.stringify(m));
     const u = await free("un");
-    ok(lg.un.join(",") === "n30,n28,n29,n31,n06,n27,n32,n33,n05,n07" && /留学の目的/.test(u.h2), name + " 작문 변형 · 12/9에 핵심 주제 10개(명소 · 장래 · 패션관 …) → 자유 연습 '그 밖의 작문 주제'는 안 해 본 주제(유학의 목적)부터", JSON.stringify([lg.un, u.h2]));
+    ok(lg.un.join(",") === "n30,n28,n29,n31,n06,n32,n33,n10,n24,n26" && /留学の目的/.test(u.h2), name + " 작문 변형 · 12/9에 핵심 주제 10개(명소 · 장래 · 패션관 · 배우고 싶은 것 · 10년 뒤 · 일본 문화 · 브랜드 · 디자이너 · 추억 둘) → 자유 연습 '그 밖의 작문 주제'는 안 해 본 주제(유학의 목적)부터", JSON.stringify([lg.un, u.h2]));
     // 11판: 주제는 한자로만 먼저(읽기·뜻은 접어 둠) → 답 보기에서 바뀌는 문장만
     const u1 = await b.page.evaluate(() => ({ruby: !!document.querySelector("main h2 ruby"), det: !!document.querySelector("main details summary"), bar: (document.querySelector(".bar .btn.primary") || {}).textContent || ""}));
     await b.page.click('[data-act="un-show"]');
@@ -719,7 +719,7 @@ async function testVar(browser, name, url, lateState) {
     await b.page.goto(url + "#/exam", {waitUntil: "load"});
     await b.page.waitForFunction(() => location.hash === "#/exam" && !!document.querySelector("main .essay"), null, {timeout: 8000}).catch(() => {});
     const ex = await b.page.evaluate(() => ({essay: !!document.querySelector("main .essay"), sent: document.querySelectorAll("main .sent").length, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, h: [...document.querySelectorAll("main .sec-h")].map(x => x.textContent.slice(0, 6)).join("|")}));
-    ok(ex.essay && ex.sent >= 60 && !ex.wide && /만능 작문\|주제별로/.test(ex.h), name + " 시험 날 볼 것 · 만능 작문 → 주제별로 바뀌는 문장 → 면접 한 문장 답 → 인사·비상(가로 넘침 없음)", JSON.stringify(ex));
+    ok(ex.essay && ex.sent >= 45 && !ex.wide && /만능 작문\|첫 문장을/.test(ex.h), name + " 시험 날 볼 것 · 만능 작문 → 첫 문장을 외운 주제 → 면접 한 문장 답 → 인사·비상(가로 넘침 없음)", JSON.stringify(ex));
     ok(b.errs.length === 0, name + " 작문 변형 · (12/10) 스크립트 오류 0", b.errs.slice(0, 3).join(" | "));
     await b.ctx.close();
   }
