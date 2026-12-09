@@ -287,7 +287,7 @@ async function testCourse(browser, url, wrong, show) {
       iv: D.units.filter(u => u.kind === "i").map(u => u.s.length).join("")}; });
   ok(lg.un.length === 30 && [0, 10, 20].every(k => lg.un.slice(k, k + 10).join(",") === wn.key) && wn.key.indexOf("n30,n28,n29,n31,n06") === 0 && lg.essay.length === 6 && lg.essay.every(t => t === "t16"), tag + " · 주제별 바꿔 쓰기: 핵심 주제 10개를 사흘 모두(나올 만한 순서), 쓰기 6편은 만능 작문", JSON.stringify(lg.un.slice(0, 12)) + " " + JSON.stringify(lg.essay));
   ok(lg.proc && lg.cope, tag + " · 예상 질문: 처음과 끝 · 막혔을 때 · 처음 듣는 질문(대처)을 전부 해 봄", JSON.stringify([lg.proc, lg.cope]));
-  ok(lg.one.length === 0 && /^[12]+$/.test(lg.iv) && lg.iv.replace(/1/g, "").length === 4, tag + " · 한 질문에 답 하나(면접 답 27개는 한 문장, 자기소개 · 가방 만든 적 · 끝까지 · 장단점만 두 문장)", JSON.stringify([lg.one, lg.iv]));
+  ok(lg.one.length === 0 && /^[123]+$/.test(lg.iv) && lg.iv.replace(/1/g, "").length === 4 && lg.iv[0] === "3", tag + " · 한 질문에 답 하나(면접 답 27개는 한 문장, 자기소개 · 장단점은 세 문장, 가방 만든 적 · 끝까지는 두 문장)", JSON.stringify([lg.one, lg.iv]));
   ok(/시험 날/.test(get(info.exam).h1 || ""), tag + " · 12/12 홈이 시험 날 화면", get(info.exam).h1);
   ok(errs.length === 0, tag + " · 스크립트 오류 0", errs.slice(0, 3).join(" | "));
   if (show) { console.log("  " + tag); rows.forEach(r => console.log("   " + r.d.slice(5) + "  블록 " + r.b + " · 주제 " + r.t + " · 면접 " + r.i + " · 인사 " + r.e + " · 글자 " + r.w + " · 복습 " + r.rev + " · 질문 " + r.qs + "(누적 " + r.qTried + ") · 통째 " + r.essay + " · 처음 " + r.un + " · 모의 " + r.mock + " · 약 " + r.min + "분(표 " + ((info.days[r.d] || {}).min || "-") + "분) · 누적 " + r.done + "/" + info.total)); }
