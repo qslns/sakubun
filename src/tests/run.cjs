@@ -635,6 +635,13 @@ async function testRound(browser, name, url, lateState) {
     ok(/^#\/u\//.test(await m.page.evaluate(() => location.hash)) && await m.page.evaluate(() => !!document.querySelector('main [data-act="free"]')), name + " 회분 · 끝낸 단원을 누르면 단원 화면(다시 연습하기)");
     ok(m.errs.length === 0, name + " 회분 · 다시 배우기 스크립트 오류 0", m.errs.slice(0, 3).join(" | "));
     await m.ctx.close();
+    // 14판: 13판에서 졸업 작품 답을 끝낸 사람도 새 답(거미줄 컨셉)으로 한 번 더
+    const o2 = JSON.parse(lateState); delete o2.m14;
+    const m2 = await newPage(browser, {width: 820, height: 1180}, url, START + "T23:00:00", JSON.stringify(o2));
+    const y2 = await m2.page.evaluate(() => { const A = window.__sakubun, S = A.S(); return {i13: (S.u.i13 || {}).st, done: A.D.units.filter(u => S.u[u.id] && S.u[u.id].st === "done").length, n: A.D.units.filter(u => u.id === "i13")[0].s.length,
+      first: A.D.sents[A.D.units.filter(u => u.id === "i13")[0].s[0]].plain}; });
+    ok(y2.i13 === "new" && y2.done === 37 && y2.n === 3 && /クモの巣/.test(y2.first), name + " 회분 · 졸업 작품 답(거미줄 컨셉 · 세 문장)은 13판에서 끝냈어도 한 번 더", JSON.stringify(y2));
+    await m2.ctx.close();
   }
   const b = await newPage(browser, {width: 820, height: 1180}, url, START + "T22:00:00");
   const st = () => b.page.evaluate(() => { const A = window.__sakubun, S = A.S(), T = A.tasks(A.today());
