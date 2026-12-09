@@ -674,6 +674,19 @@ async function testRound(browser, name, url, lateState) {
       first: A.D.sents[A.D.units.filter(u => u.id === "i13")[0].s[0]].plain}; });
     ok(y2.i13 === "new" && y2.done === 37 && y2.n === 3 && /クモの巣/.test(y2.first), name + " 회분 · 졸업 작품 답(거미줄 컨셉 · 세 문장)은 13판에서 끝냈어도 한 번 더", JSON.stringify(y2));
     await m2.ctx.close();
+    // 16판: 15판까지 졸업 작품 답을 끝낸 사람도 고친 셋째 문장(패턴 매직은 네 번째 옷의 깃)으로 한 번 더 · 이어지는 질문 둘(왜 거미줄 · 왜 패턴 매직)
+    const o3 = JSON.parse(lateState); delete o3.m16;
+    const m3 = await newPage(browser, {width: 820, height: 1180}, url, START + "T23:00:00", JSON.stringify(o3));
+    const y3 = await m3.page.evaluate(() => { const A = window.__sakubun, S = A.S(), D = A.D, u = D.units.filter(u => u.id === "i13")[0], Q = {}; D.qs.forEach(q => { Q[q.id] = q; });
+      const sa = id => Q[id].a.map(a => a.sa ? a.sa.plain : "").join("");
+      return {i13: (S.u.i13 || {}).st, m16: S.m16, done: D.units.filter(x => S.u[x.id] && S.u[x.id].st === "done").length, s: u.s.map(x => D.sents[x].plain),
+        q20: Q.A20.plain, a20: sa("A20"), q21: Q.A21.plain, a21: sa("A21"), x: [Q.A20.x || 0, Q.A21.x || 0].join(""), n18: Q.A18.note || "", n17: Q.A17.note || "",
+        old: D.qs.filter(q => /むずかしい服を作りたい|何百ものパーツ/.test(q.a.map(a => a.sa ? a.sa.plain : "").join(""))).length}; });
+    ok(y3.i13 === "new" && y3.m16 === 1 && y3.done === 37 && y3.s.length === 3 && /クモの巣/.test(y3.s[0]) && y3.s[2] === "四着目のえりには、『パターンマジック』を応用しました。",
+      name + " 16판 · 졸업 작품 답의 셋째 문장(패턴 매직은 네 번째 옷의 깃에 응용)을 고쳤고, 앞 판에서 끝냈어도 한 번 더", JSON.stringify([y3.i13, y3.done, y3.s]));
+    ok(/クモの巣をコンセプトにした/.test(y3.q20) && y3.a20 === "服を作っているうちに、全部クモの巣のようだと感じたからです。" && /『パターンマジック』を応用した/.test(y3.q21) && y3.a21 === "二年生のときに研究して、とてもおもしろいと思ったからです。" && y3.x === "00" && y3.old === 0 && !/자수실/.test(y3.n18) && !/아직 내 답이 없/.test(y3.n17),
+      name + " 16판 · 이어지는 질문: 왜 거미줄(만들면서 느낀 것) · 왜 패턴 매직(2학년 때 연구해서) — 둘 다 연습에 들어감 · 예전 답(어려운 옷을 만들고 싶어서)과 옛 메모는 없음", JSON.stringify(y3).slice(0, 400));
+    await m3.ctx.close();
   }
   const b = await newPage(browser, {width: 820, height: 1180}, url, START + "T22:00:00");
   const st = () => b.page.evaluate(() => { const A = window.__sakubun, S = A.S(), T = A.tasks(A.today());

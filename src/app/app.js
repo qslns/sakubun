@@ -46,11 +46,13 @@ const md = s => { const d = dt(s); return (d.getMonth() + 1) + "/" + d.getDate()
 /* 13판: 답을 고친 면접 단원(졸업 작품 · 만들어 본 적 없는데 왜 가방 · 왜 일본 · 대학을 그만둔 이유 · 옷을 배우기로 한 계기) — 앞 판에서 끝냈더라도 새 답으로 한 번 더 배움(한 번만) */
 const REDO13 = ["i13", "i28", "i5", "i9", "i12"];
 const REDO14 = ["i13"];   // 14판(12/10 새벽 본인 답): 졸업 작품 답을 '거미줄' 컨셉으로 다시 씀 — 한 번 더 배움
-function fresh() { return {v: 1, m13: 1, m14: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
+const REDO16 = ["i13"];   // 16판(12/10 본인 답): 셋째 문장을 사실대로(패턴 매직은 네 번째 옷의 깃에 응용) — 한 번 더 배움
+function fresh() { return {v: 1, m13: 1, m14: 1, m16: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {});
     if (!o.m13) REDO13.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m14) REDO14.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
+    if (!o.m16) REDO16.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     return migrate7(f); } } catch (e) {}
   return fresh();
 }
