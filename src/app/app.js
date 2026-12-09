@@ -28,7 +28,10 @@ const ESSAY_MS = 30 * 60 * 1000;
 const pad = n => (n < 10 ? "0" : "") + n;
 const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 function now() { let t = null; try { t = localStorage.getItem("sakubun-now"); } catch (e) {} return t ? new Date(t) : new Date(); }
-function today() { const d = now(); d.setHours(d.getHours() - 4); return ymd(d); }
+function clockDay() { const d = now(); d.setHours(d.getHours() - 4); return ymd(d); }
+/* 13판(12/9 22:57 본인 말: "12시가 지나면 내일 거로 강제 변경되잖아 … 3회분으로 나눠서 자유롭게"): 회분 = 날짜표의 하루치.
+   고른 회분(S.pin)이 '오늘' 노릇을 해서, 시계의 날짜가 바뀌어도 할 것이 저절로 넘어가지 않음. 회분은 첫 화면에서 직접 고름. */
+function today() { return S.pin || clockDay(); }
 const dt = s => new Date(s + "T12:00:00");
 function addDays(s, n) { const d = dt(s); d.setDate(d.getDate() + n); return ymd(d); }
 const diffDays = (a, b) => Math.round((dt(b) - dt(a)) / 86400000);
@@ -37,9 +40,13 @@ const dayLabel = s => { const d = dt(s); return (d.getMonth() + 1) + "월 " + d.
 const md = s => { const d = dt(s); return (d.getMonth() + 1) + "/" + d.getDate(); };
 
 /* ---------- 진도 ---------- */
-function fresh() { return {v: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
+/* 13판: 답을 고친 면접 단원(졸업 작품 · 만들어 본 적 없는데 왜 가방 · 왜 일본 · 대학을 그만둔 이유 · 옷을 배우기로 한 계기) — 앞 판에서 끝냈더라도 새 답으로 한 번 더 배움(한 번만) */
+const REDO13 = ["i13", "i28", "i5", "i9", "i12"];
+function fresh() { return {v: 1, m13: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {}); return migrate7(f); } } catch (e) {}
+  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {});
+    if (!o.m13) REDO13.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
+    return migrate7(f); } } catch (e) {}
   return fresh();
 }
 // 7판(12/6 밤): 손으로 쓰기 없음 — 하던 연습 안의 '손으로 쓰기'는 '말하기'로 바꾸고, 하다 만 '손으로 쓸 낱말'은 접음. 진도(끝낸 단위·날짜)는 그대로.
@@ -73,6 +80,18 @@ const COURSE = D.order.map(id => U[id]), SKIP = (D.skip || []).map(id => U[id]).
 const DAYS = Object.keys(D.days).sort();
 const LAST = DAYS[DAYS.length - 1];
 const dayRow = d => D.days[d] || {};
+const roundNo = d => DAYS.indexOf(d) + 1;
+function autoPin() {
+  if (S.pin && D.days[S.pin]) return;
+  if (S.pin) { S.pin = ""; save(); }
+  let fake = null; try { fake = localStorage.getItem("sakubun-now"); } catch (e) {}
+  if (fake) return;
+  const c = clockDay();
+  if (c < D.start) return;
+  const had = DAYS.filter(d => d <= c && S.plan[d]);
+  S.pin = had.length ? had[had.length - 1] : D.start;   // 하던 회분(없으면 1회분)
+  save();
+}
 const KINDS = ["b", "t", "i", "e", "w"];
 function phase(d) { return d < D.start ? "before" : d === D.exam ? "exam" : d > D.exam ? "after" : "on"; }
 function planLine() {
@@ -401,9 +420,10 @@ function buildSession(task) {
   }
   if (task.t === "coreall") {   // 11판 자유 연습: 만능 작문 문장 말하기(틀 문장 + 블록 ②①⑤)
     if (!FRU || !isDone(FRU.id)) return null;
-    let st = [];
-    [FRU].concat(FRU.blocks.map(b => U[b])).forEach(u => { st = st.concat(u.s.map(x => ({t: "recall", s: x, mode: "say", g: "fp:" + u.id, st: "만능 작문"}))); });
-    return makeSession("coreall", "", "만능 작문 문장 말하기", st);
+    let ids = [];   // 13판: 글의 순서대로 — 첫 문장 → 블록 ② → ① → ⑤ → 끝 문장
+    FRU.blocks.forEach(b => { ids = ids.concat(U[b].s); });
+    ids = FRU.s.slice(0, 1).concat(ids, FRU.s.slice(1));
+    return makeSession("coreall", "", "만능 작문 문장 말하기", ids.map(x => ({t: "recall", s: x, mode: "say", g: "fp:" + SE[x].u, st: "만능 작문"})));
   }
   if (task.t === "again") {   // 9판: 전체 복습 두 번째 바퀴
     const a = AGAIN.filter(x => x.id === task.id)[0], st = a ? againSteps(a, today()) : [];
@@ -464,7 +484,7 @@ function tasks(d) {
   }
   const words = [], units = [], essays = [], mocks = [];
   if (P.words && P.words.length) { const lw = P.words.filter(id => !S.w[id]); words.push({t: "words", done: !lw.length, title: "새 한자 낱말 " + P.words.length + "개", sub: "획순 보고 따라 쓰기", sec: lw.length * SEC.hwNew}); }
-  P.new.forEach(id => { const u = U[id]; units.push({t: "unit", id: id, done: isDone(id), title: utitle(u), sub: "새로", sec: isDone(id) ? 0 : sumSec(unitSteps(u))}); });
+  P.new.forEach(id => { const u = U[id]; units.push({t: "unit", id: id, done: isDone(id), title: u.fr ? "만능 작문 · 첫 문장과 끝 문장" : utitle(u), sub: "새로", sec: isDone(id) ? 0 : sumSec(unitSteps(u))}); });
   const ready = topicsReady().length > 0;
   const eDone = logCount("essay", d), eAll = FRU ? S.log.essay.filter(x => x.t === FRU.id).length : 0;
   for (let i = 0; i < P.essay; i++) { const tp = i < eDone || !FRU ? "" : essayUn(FRU, eAll + (i - eDone));   // 남은 편에 차례대로 주제를 붙임
@@ -498,6 +518,12 @@ function tasks(d) {
     ags.push({t: "again", id: a.id, done: us.length > 0 && !st.length, title: a.title, sub: a.sub, sec: sumSec(st), off: !us.length}); });
   // 순서(11판 · 중요한 것부터, 쓰기와 말하기를 번갈아): 복습 첫 판 → 새 단위 → (again 날: 면접 답 한 바퀴) → 한자 복습 → 쓰기 ①(보고 써도 됨) → 남은 복습 → 예상 질문 · 꼭 → 새 한자 낱말 → 주제별 바꿔 쓰기 → 쓰기 ② → 예상 질문 · 그 밖 → (쓰기 ③) → 면접 모의 → 한 번 더
   const E = essays.slice(), ag1 = dayRow(d).again ? ags : [], ag2 = dayRow(d).again ? [] : ags;
+  /* 13판(12/9 22:57 본인 말: "작문은 오늘 쓰는 건 안 하고 작문에 나오는 한자들이랑 단어도 봐야 하고 … 작문 자체를 일단 외우는 것, 그리고 면접에서 필수로 나오는 것 위주"):
+     새 단원을 배우는 회분은 만능 작문 외우기 → 작문에 나오는 한자 → 면접 답(꼭 나오는 것부터) → 질문 → 쓰기 순서. 복습하는 회분은 그대로. */
+  if (d <= lastNewDay) {
+    const ess = FRU ? [FRU.id].concat(FRU.blocks) : [], uE = units.filter(t => ess.indexOf(t.id) >= 0), uR = units.filter(t => ess.indexOf(t.id) < 0);
+    return revs.slice(0, 1).concat(uE, words, wrevs, uR, ag1, revs.slice(1), qts, qA, uns, E.splice(0, 1), qB, E, mocks, ag2);
+  }
   let out2 = revs.slice(0, 1).concat(units, ag1, wrevs);
   if (E.length) out2.push(E.shift());
   out2 = out2.concat(revs.slice(1), qts, qA, words, uns);
@@ -582,7 +608,7 @@ function allClips() {   // 설정에서 고른 질문 목소리 것만
 function furiClass() { document.body.classList.toggle("nofuri", !S.set.furi); }
 function dchip() {
   if (!D.exam) return "";
-  const k = diffDays(today(), D.exam);
+  const k = diffDays(clockDay(), D.exam);
   return '<span class="dchip">' + (k > 0 ? "D-" + k : k === 0 ? "D-DAY" : "") + "</span>";
 }
 const furiBtn = () => '<button class="tbtn fz" data-act="furi" aria-pressed="' + !!S.set.furi + '" aria-label="후리가나 켜고 끄기">후리가나</button>';
@@ -781,7 +807,7 @@ function tableHtml(d) {
   let h = '<ol class="tasks dates" style="margin-top:24px">';
   for (let x = D.start; x < D.exam; x = addDays(x, 1)) {
     const row = D.days[x];
-    h += '<li class="' + (x < d ? "done" : x === d ? "now" : "") + '"><span class="tn">' + md(x) + '</span><span class="tt">' + esc(row ? rowText(row, x) : "없음" + (restName(x) ? "(" + restName(x) + ")" : "")) +
+    h += '<li class="' + (x < d ? "done" : x === d ? "now" : "") + '"><span class="tn">' + (S.pin && roundNo(x) ? roundNo(x) + "회분" : md(x)) + '</span><span class="tt">' + esc(row ? rowText(row, x) : "없음" + (restName(x) ? "(" + restName(x) + ")" : "")) +
       '</span><span class="ts">' + (row ? minText(row.min) : "") + "</span></li>";
   }
   return h + '<li><span class="tn">' + md(D.exam) + '</span><span class="tt">시험</span><span class="ts"></span></li></ol>';
@@ -818,8 +844,17 @@ function bannerHtml() {
     '<button class="btn ghost" data-act="pv-go">첫날(' + md(D.start) + ') 화면 미리 해 보기</button>') + "</div>";
   return h + "</div>";
 }
+function roundsHtml(d) {
+  if (!roundNo(d)) return "";
+  return '<div class="rounds" role="group" aria-label="회분 고르기">' + DAYS.map((x, i) => '<button class="btn ' + (x === d ? "primary" : "ghost") + '" data-act="round" data-d="' + x + '" aria-pressed="' + (x === d) + '">' + (i + 1) + "회분</button>").join("") + "</div>" +
+    '<p class="small" style="margin-top:8px">날짜가 바뀌어도 저절로 넘어가지 않아요. 다음 회분은 하고 싶을 때 눌러요. 못 끝낸 새 단원은 다음 회분에 따라와요.</p>';
+}
+const ESEC = "작문 · 만능 작문 외우기", CORE_END = D.order.indexOf("e2");   // 날짜표 순서에서 '시험 날에 쓰는 말'(e2) 앞까지가 꼭 나오는 질문의 답
+const taskSec = t => t.t === "review" ? "복습" : t.t === "unit" ? (FRU && (t.id === FRU.id || FRU.blocks.indexOf(t.id) >= 0) ? ESEC : CORE_END < 0 ? "면접 · 답 외우기" : D.order.indexOf(t.id) < CORE_END ? "면접 · 꼭 나오는 답" : "면접 · 그 밖의 답") :
+  t.t === "words" || t.t === "wrev" ? "작문 · 한자" : t.t === "un" || t.t === "essay" ? "작문 · 쓰기" : "면접 · 질문에 답하기";
 function showHome() {
-  const d = today(), ph = phase(d);
+  autoPin();
+  const d = today(), ph = phase(d), pin = !!S.pin, rn = roundNo(d), cd = clockDay();
   if (S.sess && S.sess.fin) { S.sess = null; save(); }
   let h = topHome(false) + '<main class="wrap">' + bannerHtml();
   const live = liveSess();
@@ -840,7 +875,9 @@ function showHome() {
   const T = tasks(d), nx = nextTask(d);
   const left = T.filter(t => !t.done).reduce((a, t) => a + t.sec, 0);   // 7판: 아직 잠긴 것(작문 한 편 등)도 오늘 할 것이라 시간에 넣음
   const none = !D.units.some(u => isDone(u.id)) && !D.words.some(w => S.w[w.id]);
-  h += '<section class="today"><p class="eyebrow">' + dayLabel(d) + (ph === "on" ? (isRest(d) ? " · " + (restName(d) || "쉬는") + " 날" : " · " + (diffDays(D.start, d) + 1) + "일차") : "") + (ph === "exam" ? " · 시험 날" : ph === "on" ? " · 시험까지 " + diffDays(d, D.exam) + "일" : "") + "</p>";
+  if (pin && cd >= D.exam) h += '<a class="btn primary wide" href="#/exam" style="margin-bottom:22px">' + (cd === D.exam ? "오늘은 시험 날이에요 · " : "") + "시험 날 볼 것</a>";
+  h += '<section class="today"><p class="eyebrow">' + (pin ? dayLabel(cd) + " · " + rn + "회분" + (cd < D.exam ? " · 시험까지 " + diffDays(cd, D.exam) + "일" : "") :
+    dayLabel(d) + (ph === "on" ? (isRest(d) ? " · " + (restName(d) || "쉬는") + " 날" : " · " + (diffDays(D.start, d) + 1) + "일차") : "") + (ph === "exam" ? " · 시험 날" : ph === "on" ? " · 시험까지 " + diffDays(d, D.exam) + "일" : "")) + "</p>";
   if (live) {
     h += "<h1>" + esc(live.title) + '</h1><p class="t-sub">하던 것이 있어요 · ' + (live.pos + 1) + " / " + (live.steps.length - 1) + "</p>" +
       '<button class="btn primary wide" data-act="resume">이어서 하기</button>';
@@ -853,24 +890,32 @@ function showHome() {
     const dl = ph === "on" && (rest || isRest(addDays(d, 1)) || diffDays(d, D.exam) <= 2) ? '<p class="lede tip" style="margin-top:14px">' + "일본에 가기 전에" +
       ' <a href="#/set">설정</a> → \'음성 전부 받아 두기\'를 눌러 두세요. 비행기나 일본에서 인터넷이 안 돼도 소리가 나요.</p>' : "";
     const warm = (ph === "exam" || rest) && buildReview(d).steps.length ? '<button class="btn wide" data-act="warm" style="margin-top:10px">말로 한 번 훑어보기 · ' + durText(sumSec(buildReview(d).steps)) + "</button>" : "";
-    h += "<h1>" + (ph === "exam" ? "오늘은 시험 날이에요" : rest ? "오늘은 할 것이 없어요" : "오늘 할 것을 다 했어요") + '</h1><p class="t-sub">' +
-      (ph === "exam" ? "한자가 안 떠오르면 히라가나로 쓰고 멈추지 마세요." : rest ? (restName(d) ? restName(d) + " 날이라 비워 뒀어요. " : "") + (addDays(d, 1) === D.exam ? "내일은 시험 날이에요." : "") : tomorrowText(d)) + "</p>" +
+    h += "<h1>" + (ph === "exam" ? "오늘은 시험 날이에요" : rest ? "오늘은 할 것이 없어요" : pin ? rn + "회분을 다 했어요" : "오늘 할 것을 다 했어요") + '</h1><p class="t-sub">' +
+      (ph === "exam" ? "한자가 안 떠오르면 히라가나로 쓰고 멈추지 마세요." : rest ? (restName(d) ? restName(d) + " 날이라 비워 뒀어요. " : "") + (addDays(d, 1) === D.exam ? "내일은 시험 날이에요." : "") :
+        pin ? (rn < DAYS.length ? "아래에서 " + (rn + 1) + "회분을 누르면 이어서 할 수 있어요." : "세 회분을 다 했어요. 자유 연습과 '시험 날 볼 것'으로 계속 볼 수 있어요.") : tomorrowText(d)) + "</p>" +
       (ph === "exam" ? '<a class="btn primary wide" href="#/exam">시험 가는 길에 볼 것</a>' + warm : rest ? warm :
-        more ? '<button class="btn wide" data-act="more">내일 것 미리 하기</button>' : "") + dl;
+        more && !pin ? '<button class="btn wide" data-act="more">내일 것 미리 하기</button>' : "") + dl;
   }
   h += '<a class="btn wide" href="#/cards" style="margin-top:10px">면접 카드 · 질문 보고 답 떠올리기</a>' +
     '<a class="btn wide" href="#/var" style="margin-top:10px">작문 변형 · 주제별로 만능 작문 바꾸는 법</a>';
-  h += "</section>";
+  h += roundsHtml(d) + "</section>";
   if (T.length) {
-    h += '<h2 class="sec-h">오늘 할 것 <span class="small">' + (left ? "남은 것 " + durText(left) : "끝") + "</span></h2><ol class=\"tasks\">";
-    let seenNow = false;
+    h += '<h2 class="sec-h">' + (pin ? rn + "회분에 할 것" : "오늘 할 것") + ' <span class="small">' + (left ? "남은 것 " + durText(left) : "끝") + "</span></h2><ol class=\"tasks\">";
+    // 13판(12/9 22:57 본인 말: "작문 자체를 일단 외우는 것 · 면접 암기하는 것처럼"): 만능 작문 11문장을 글의 순서대로 말해 보는 줄(기록 없이 몇 번이든)
+    const coreRow = FRU && isDone(FRU.id) ? '<li class="re" data-act="fr" data-k="coreall" role="button" tabindex="0"><span class="tn">＋</span><span class="tt">만능 작문 11문장 이어서 말하기</span><span class="ts">몇 번이든</span></li>' : "";
+    const h0 = h; h = "";
+    let seenNow = false, sec = "", put = false;
     T.forEach((t, i) => {
       const isNow = !t.done && !t.off && !seenNow; if (isNow) seenNow = true;
       const can = !t.done && !t.off;   // 7판: 눌러서 바로 시작(순서대로 안 해도 됨)
-      h += '<li class="' + (t.done ? "done" : isNow ? "now" : "") + (can ? " go" : "") + '"' + (can ? ' data-act="task" data-i="' + i + '" role="button" tabindex="0"' : "") + '><span class="tn">' + (i + 1) + '</span><span class="tt">' + esc(t.title) +
-        '</span><span class="ts">' + (t.done ? "✓" : t.off ? "아직 잠김" : esc(t.sub || "")) + "</span></li>";
+      const sn = taskSec(t);
+      if (sn !== sec) { if (sec === ESEC && coreRow) { h += coreRow; put = true; } sec = sn; h += '<li class="sep">' + sn + "</li>"; }   // 13판: 묶음 이름(작문 · 면접) — 어디를 할지 바로 고르게
+      const re = t.done && t.t === "unit";   // 13판: 끝낸 단원도 눌러서 다시 볼 수 있음(단원 화면 → 다시 연습하기)
+      h += '<li class="' + (t.done ? "done" : isNow ? "now" : "") + (can ? " go" : "") + (re ? " re" : "") + '"' + (can ? ' data-act="task" data-i="' + i + '" role="button" tabindex="0"' : re ? ' data-act="unit-open" data-u="' + t.id + '" role="button" tabindex="0"' : "") + '><span class="tn">' + (i + 1) + '</span><span class="tt">' + esc(t.title) +
+        '</span><span class="ts">' + (t.done ? (re ? "✓ 다시 보기" : "✓") : t.off ? "아직 잠김" : esc(t.sub || "")) + "</span></li>";
     });
-    h += "</ol>";
+    if (sec === ESEC && coreRow && !put) { h += coreRow; put = true; }
+    h = h0 + (coreRow && !put ? '<li class="sep">' + ESEC + "</li>" + coreRow : "") + h + "</ol>";
   }
   h += '<h2 class="sec-h">진도 <span class="small">전체 ' + COURSE.filter(u => isDone(u.id)).length + " / " + COURSE.length + "</span></h2>" + meterHtml() + factNote() + NAV + "</main>";
   app.innerHTML = h;
@@ -895,7 +940,7 @@ V.view = function (st) {
   let h = "";
   if (u.fr) {
     h += '<p class="eyebrow">작문은 이 글 하나로</p><h2>' + esc(u.ko) + '</h2><ul class="plan3"><li>작문은 이 글 하나만 외워요: ' + esc(comboText(u)) + " (" + u.n + "자). 어떤 주제가 나와도 이 글을 조금 바꿔서 써요.</li>" + VAR_RULES +
-      "<li>좋은 점과 나쁜 점이 있는 주제인데 문장이 안 떠오르면, 첫 문장 다음에 '좋은 점·나쁜 점이 있는 주제일 때' 문장(このことには、…)을 그대로 써요.</li></ul><p class=\"inst\" style=\"margin-top:18px\">만능 작문의 문장 " + u.s.length + "개를 외워요.</p>";
+      "</ul><p class=\"inst\" style=\"margin-top:18px\">여기서는 만능 작문의 첫 문장과 끝 문장(" + u.s.length + "개)을 외워요. 가운데 9문장은 블록 ② · ① · ⑤예요.</p>";
   } else if (u.kind === "t") {
     h += '<p class="eyebrow">작문 주제</p><h2 class="ja">' + u.ja + '</h2><p class="ko sub">' + esc(u.ko) + "</p>" +
       '<ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul><p class=\"inst\" style=\"margin-top:18px\">이 주제의 첫 문장과 끝 문장" + (u.s.length > 2 ? ", 전용 문장" : "") + "을 외워요.</p>";
@@ -1426,6 +1471,8 @@ function startTask(task) {
 const ACT = {
   next() { const live = liveSess(); if (live) { go("#/run"); return; } const t = nextTask(today()); if (t) startTask(t); else go("#/"); },
   resume() { go("#/run"); },
+  "unit-open"(el) { if (U[el.dataset.u]) go("#/u/" + el.dataset.u); },
+  round(el) { const x = el.dataset.d; if (!D.days[x]) return; S.pin = x; save(); showHome(); window.scrollTo(0, 0); },
   warm() { startTask({t: "review"}); },
   "pv-go"() { if (!PV) return; try { localStorage.setItem("sakubun-now", D.start + "T10:00:00"); } catch (e) {} showHome(); },
   "pv-day"() { if (!PV) return; try { localStorage.setItem("sakubun-now", addDays(today(), 1) + "T10:00:00"); } catch (e) {} showHome(); },
@@ -1638,6 +1685,7 @@ function route() {
 function go(hsh) { navMark(); CUR = hsh; if (location.hash !== hsh) { try { location.hash = hsh; } catch (e) {} } route(); }
 window.addEventListener("hashchange", () => { if (location.hash === CUR) return; navMark(); CUR = location.hash; route(); });
 furiClass();
+autoPin();
 route();
-window.__sakubun = {S: () => S, D: D, today: today, tasks: tasks, planFor: planFor, quotaK: quotaK, phase: phase, buildReview: buildReview, sumSec: sumSec, qTried: qTried, mockPool: mockPool, mockSeq: mockSeq, pickQs: pickQs, WNEED: WNEED, KEYUN: KEYUN, qDayPool: qDayPool, QGRP: QGRP, reload: () => { S = load(); route(); }};
+window.__sakubun = {clockDay: clockDay, autoPin: autoPin, S: () => S, D: D, today: today, tasks: tasks, planFor: planFor, quotaK: quotaK, phase: phase, buildReview: buildReview, sumSec: sumSec, qTried: qTried, mockPool: mockPool, mockSeq: mockSeq, pickQs: pickQs, WNEED: WNEED, KEYUN: KEYUN, qDayPool: qDayPool, QGRP: QGRP, reload: () => { S = load(); route(); }};
 })();
