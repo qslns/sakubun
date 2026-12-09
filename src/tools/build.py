@@ -409,14 +409,20 @@ def main():
              "blocks": [it["b"] for it in body if "b" in it], "n": n, "rows": rows}
         add_unit(u)
 
+    off_sids = []   # 10판: 일정에서 뺀 면접 문장(한 질문에 한 문장). 번호는 그대로 두고 만들지 않음
     for it in C.get("iv", []):
         uid = it["id"]
         sids = []
         for i, s in enumerate(it["s"], 1):
             sid = "%s.%d" % (uid, i)
+            if s.get("off"):
+                off_sids.append(sid)
+                continue
             sents[sid] = build_sentence(sid, s, words, used, hw=False)
             sents[sid]["u"] = uid
             sids.append(sid)
+        if not sids:
+            err("%s: 남은 문장이 없음" % uid)
         u = {"id": uid, "kind": "i", "ko": it["ko"], "s": sids,
              "q": build_q(uid, it["q"], words, used), "say": sids}
         add_unit(u)
@@ -586,6 +592,11 @@ def main():
                 err("%s: 블록 %s 없음" % (t["id"], tok))
                 continue
             body.append({"b": block_by_no[no]["id"]})
+        # 10판(12/9 21:05 본인 말: "외운 글로 보이면 안 되고, 그 자리에서 생각해서 쓴 글로 보여야"): 틀의 첫 문장(「このテーマについて…」)을 쓰지 않고
+        #   주제에 답하는 첫째 문장으로 글을 시작함(head). 나머지 답하는 문장은 본문 앞에.
+        head = xs[0] if xs and not t.get("sub") else None
+        if head:
+            xs = xs[1:]
         btxt = "".join(x["plain"] for x in xs) + (sents[frames[brk]]["plain"] if brk else "") + "".join(sents[sid]["plain"] for it in body for sid in by_id[it["b"]]["s"])
         # 틀 첫 문장은 「このテーマ」 그대로 씀(주제의 말은 바로 다음 '답하는 문장'에 넣음 — 검수 G 12/1). sub=1 일 때만 주제를 옮겨 씀.
         f_plain, f_html = sents[frames["첫"]]["plain"], sents[frames["첫"]]["html"]
@@ -601,14 +612,31 @@ def main():
                 f_plain = base["jap"] + f_plain[len(HEADP):]
                 f_html = base["ja"] + f_html[len(HEADH):]
             base.update({"fh": f_html, "fp": f_plain})
-        paras = [f_plain, btxt, sents[frames[cl]]["plain"]]
+        if head:
+            f_plain, f_html = head["plain"], head["html"]
+            base.update({"fh": f_html, "fp": f_plain, "fko": head["ko"]})
+            if head.get("st"):
+                base["fst"] = head["st"]
+        l_plain = sents[frames[cl]]["plain"]
+        if t.get("last"):   # 10판: 끝 문장을 주제로 돌아오는 문장으로 바꿔 씀(외우는 틀 문장이 아니라 그 주제에서만 쓰는 문장)
+            fx = t["last"]
+            check_text(fx["ja"], t["id"] + ".last", words, {}, need_dict=False)
+            check_hand(fx["ja"], t["id"] + ".last", words, t["ja"])
+            l_plain = plain(fx["ja"])
+            if count_chars(l_plain) > 40:
+                err("%s.last: %d자 — 40자 넘음: %s" % (t["id"], count_chars(l_plain), l_plain))
+            base.update({"lh": ruby_html(fx["ja"]), "lp": l_plain, "lko": fx["ko"]})
+            if fx.get("st", "ok") != "ok":
+                base["lst"] = fx["st"]
+            SRCTAG[t["id"] + ".last"] = {"src": t.get("src", ""), "st": fx.get("st", "ok"), "ref": ""}
+        paras = [f_plain, btxt, l_plain]
         n, rows = sum(count_chars(p) for p in paras), genko_rows(paras)
-        if not (355 <= n <= 400):
-            warn("%s(%s): 조립 %d자 (355~400 목표)" % (t["id"], t["ko"], n))
+        if not (320 <= n <= 400):
+            warn("%s(%s): 조립 %d자 (320~400 목표)" % (t["id"], t["ko"], n))
         if rows > 20:
             warn("%s(%s): 원고지 20×20에서 %d줄 (20줄 넘음)" % (t["id"], t["ko"], rows))
         base.update({"f": frames["첫"], "x": xs, "br": frames[brk] if brk else "", "brn": brn, "body": body, "blocks": [it["b"] for it in body], "l": frames[cl], "n": n, "rows": rows})
-        if any(x.get("st") for x in xs):
+        if any(x.get("st") for x in xs) or (head and head.get("st")):
             base["chk"] = 1
         unseen.append(base)
 
@@ -704,7 +732,7 @@ def main():
     gseq = [x[2] for x in GLS.plan_seq(days, order, {u["id"]: u for u in units})]
     gseq += [sid for uid in skip for sid in by_id[uid]["s"] if sid not in gseq]   # 일정에서 뺀 주제의 문장은 맨 뒤
     wbank = json.load(open(os.path.join(SRC, "content", "wordbank.json"), encoding="utf-8"))
-    gl, gp, GG, gp_unused, _ = GLS.build(sents, gseq, gl_src, gp_src, wbank, {(w["w"], w["r"]) for w in wordlist}, None)
+    gl, gp, GG, gp_unused, _ = GLS.build(sents, gseq, gl_src, gp_src, wbank, {(w["w"], w["r"]) for w in wordlist}, None, off=set(off_sids))
     qw, GG = GLS.build_qw(GLS.q_items(qs, units), GLS.load_qw(), wbank, {(w["w"], w["r"]) for w in wordlist}, None, GG)   # 질문 낱말
     for e in GG.errors:
         err("풀이: " + e)
@@ -749,7 +777,7 @@ def main():
 
     data = {
         "exam": C["exam"], "start": C.get("start"), "days": days, "rest": C.get("rest", {}),
-        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order, "skip": skip,
+        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order, "skip": skip, "off": off_sids, "eseq": C.get("eseq") or [],
         "qs": qs, "qcats": C.get("qcats", []), "qch": C.get("qch", []), "unseen": unseen, "frames": frames, "voc": voc,
         "notes": C.get("notes", {}), "gl": gl, "gp": gp, "qw": qw,
     }

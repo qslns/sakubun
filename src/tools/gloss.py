@@ -255,7 +255,7 @@ def build_qw(qitems, QW, wordbank=None, hand=None, hanja=None, G=None):
     return out, G
 
 
-def build(sents, seq, GL, GP, wordbank=None, hand=None, hanja=None):
+def build(sents, seq, GL, GP, wordbank=None, hand=None, hanja=None, off=()):
     """sents: D.sents · seq: [(문장 id)] 날짜표 순서 · GL/GP: 풀이 원본 · wordbank: [{w,r,s}] · hand: {(w,r)} 손으로 쓸 낱말."""
     G = Gloss()
     wb = {}
@@ -273,6 +273,8 @@ def build(sents, seq, GL, GP, wordbank=None, hand=None, hanja=None):
             order.append(g)
     pos = {g: i for i, g in enumerate(order)}
     for gid in GL:
+        if gid in off:      # 10판: 일정에서 뺀 면접 문장(풀이는 원본에 남겨 둠)
+            continue
         if gid not in sents:
             G.err("풀이가 있는데 문장이 없음: %s" % gid)
         elif sents[gid].get("ref"):
@@ -446,7 +448,7 @@ def main():
     hj = json.load(open(hp, encoding="utf-8")) if os.path.exists(hp) else None
     if hj is None:
         print("  ※ 한자음 대조 자료가 없어서 한자음 검사는 건너뜀")
-    gl, gp, G, unused, order = build(D["sents"], seq, GL, GP, wb, hand, hj)
+    gl, gp, G, unused, order = build(D["sents"], seq, GL, GP, wb, hand, hj, off=set(D.get("off") or []))
     qw, G = build_qw(q_items(D["qs"], D["units"]), load_qw(), wb, hand, hj, G)
     print("풀이 문장 %d · 문법 포인트 %d(목록 %d, 안 쓰임 %d) · 질문 낱말 %d" % (len(gl), len(gp), len(GP), len(unused), len(qw)))
     for e in G.errors:
