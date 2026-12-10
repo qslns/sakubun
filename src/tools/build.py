@@ -313,13 +313,16 @@ def main():
         sids = []
         for i, s in enumerate(b["s"], 1):
             sid = "%s.%d" % (uid, i)
+            if s.get("off"):      # 18판: 만능 작문에서 뺀 블록 문장. 번호는 그대로 두고 만들지 않음
+                off_sids.append(sid)
+                continue
             sents[sid] = build_sentence(sid, s, words, used)
             sents[sid]["u"] = uid
             sids.append(sid)
         u = {"id": uid, "kind": "b", "no": b["no"], "ko": b["ko"], "s": sids,
              "q": build_q(uid, b["q"], words, used), "say": sids[:b.get("say", 2)]}
         u["n"] = sum(sents[x]["n"] for x in sids)
-        if not (90 <= u["n"] <= 110):
+        if not (55 <= u["n"] <= 110):
             warn("%s: 블록 %d자 (90~110 목표)" % (uid, u["n"]))
         block_by_no[b["no"]] = u
         add_unit(u)
@@ -492,7 +495,7 @@ def main():
     for qq in C.get("qs", []):
         d = build_q(qq["id"], qq, words, used)
         d.update({"id": qq["id"], "cat": qq["cat"], "a": [x for x in (resolve(aa, qq["id"]) for aa in qq["a"]) if x]})
-        for k in ("par", "rel", "note", "ch", "x"):   # x = 연습에서 뺀 질문(15판 — 목록에서 읽기만)
+        for k in ("par", "rel", "note", "ch", "x", "must"):   # x = 연습에서 뺀 질문(15판 — 목록에서 읽기만) · must = 서류에서 바로 나올 질문(18판 — '예상 질문 · 꼭'에)
             if qq.get(k):
                 d[k] = qq[k]
         if qq.get("hard"):
@@ -539,8 +542,9 @@ def main():
                 check_text(fx["ja"], "%s.%s" % (t["id"], tag), words, {}, need_dict=False)
                 check_hand(fx["ja"], "%s.%s" % (t["id"], tag), words, t["ja"])
                 px = plain(fx["ja"])
-                if count_chars(px) > 40:
-                    err("%s.%s: %d자 — 40자 넘음: %s" % (t["id"], tag, count_chars(px), px))
+                for one in [x + "。" for x in px.split("。") if x]:   # 18판: 첫 문장 자리에 두 문장까지(주제에 답하는 문장 + 한 문장 더)
+                    if count_chars(one) > 40:
+                        err("%s.%s: %d자 — 40자 넘음: %s" % (t["id"], tag, count_chars(one), one))
                 if fx.get("st", "ok") != "ok":
                     base["chk"] = 1
                 SRCTAG["%s.%s" % (t["id"], tag)] = {"src": t.get("src", ""), "st": fx.get("st", "ok"), "ref": ""}

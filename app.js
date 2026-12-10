@@ -47,12 +47,14 @@ const md = s => { const d = dt(s); return (d.getMonth() + 1) + "/" + d.getDate()
 const REDO13 = ["i13", "i28", "i5", "i9", "i12"];
 const REDO14 = ["i13"];   // 14판(12/10 새벽 본인 답): 졸업 작품 답을 '거미줄' 컨셉으로 다시 씀 — 한 번 더 배움
 const REDO16 = ["i13"];   // 16판(12/10 본인 답): 셋째 문장을 사실대로(패턴 매직은 네 번째 옷의 깃에 응용) — 한 번 더 배움
-function fresh() { return {v: 1, m13: 1, m14: 1, m16: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
+const REDO18 = ["i1"];    // 18판(12/10 저녁): 자기소개를 수험 번호부터 말하고 인사로 끝나게 고침 — 한 번 더 배움
+function fresh() { return {v: 1, m13: 1, m14: 1, m16: 1, m18: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {});
     if (!o.m13) REDO13.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m14) REDO14.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m16) REDO16.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
+    if (!o.m18) REDO18.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     return migrate7(f); } } catch (e) {}
   return fresh();
 }
@@ -181,7 +183,7 @@ const WNEED = (() => {
   FRU.blocks.forEach(b => { core += U[b].s.map(x => SE[x].plain).join(""); });
   KEYUN.forEach(t => { vr += (t.fp || "") + (t.x || []).map(x => x.plain).join("") + (t.lp || ""); });
   const a = D.worder.filter(id => core.indexOf(stem(W[id])) >= 0);
-  return a.concat(D.worder.filter(id => a.indexOf(id) < 0 && vr.indexOf(stem(W[id])) >= 0));
+  return a;   // 18판: 손으로 쓸 한자는 만능 작문에 나오는 낱말만(주제별 첫 문장의 낱말 — 대부분 가타카나·이름 — 은 일정에서 뺌)
 })();
 const WNEEDSET = {}; WNEED.forEach(id => { WNEEDSET[id] = 1; });
 const wordsLearned = d => WNEED.filter(id => S.w[id] && S.w[id].i < d);   // 어제까지 배운 낱말(오늘 복습할 것)
@@ -202,7 +204,7 @@ function qRank(q) {   // 10판: ① 처음과 끝 ② 막혔을 때 ③ 처음 �
   if (c.proc) return c.cat === "A" ? 0 : 1;
   if (/처음 듣는/.test(c.ko)) return 2;
   if (unitQ && (main || U[q.a[0].u].q.plain === q.plain)) return 9;
-  if (c.cat === "A") return 3;
+  if (q.must || c.cat === "A") return 3;   // 18판: must = 서류(원서·이력서)에서 바로 나올 질문 — '꼭'에
   if (c.cat === "B") return 4;
   return c.cat === "D" ? 5 : 6;
 }
@@ -513,7 +515,7 @@ function tasks(d) {
   }
   // 11판: 예상 질문은 날마다 전부(외우는 답의 큰 질문은 복습에서) — 꼭 나오는 것 / 그 밖, 10개씩 한 판
   const qA = [], qT = [], qB = [], qL = {a: qA, t: qT, b: qB};
-  if (dayRow(d).qall) QGRP.forEach(g => {
+  if (dayRow(d).qall) QGRP.filter(g => !dayRow(d).qg || dayRow(d).qg.indexOf(g.id) >= 0).forEach(g => {   // 18판: qg = 그 회분에 넣는 묶음(없으면 전부)
     const pool = qDayPool(g), qd = P.qd || {}, got = pool.filter(q => qd[q.id]).length, nT = Math.ceil(pool.length / QBATCH);
     for (let i = 0; i < nT; i++) {
       const upto = Math.min(pool.length, (i + 1) * QBATCH), n = upto - i * QBATCH;
@@ -879,7 +881,7 @@ function roundsHtml(d) {
     '<p class="small" style="margin-top:8px">날짜가 바뀌어도 저절로 넘어가지 않아요. 다음 회분은 하고 싶을 때 눌러요. 못 끝낸 새 단원은 다음 회분에 따라와요.</p>';
 }
 const ESEC = "작문 · 만능 작문 외우기", CORE_END = D.order.indexOf("e2");   // 날짜표 순서에서 '시험 날에 쓰는 말'(e2) 앞까지가 꼭 나오는 질문의 답
-const taskSec = t => t.t === "review" ? "복습" : t.t === "unit" ? (FRU && (t.id === FRU.id || FRU.blocks.indexOf(t.id) >= 0) ? ESEC : CORE_END < 0 ? "면접 · 답 외우기" : D.order.indexOf(t.id) < CORE_END ? "면접 · 꼭 나오는 답" : "면접 · 그 밖의 답") :
+const taskSec = t => t.t === "review" ? "복습" : t.t === "unit" ? (FRU && (t.id === FRU.id || FRU.blocks.indexOf(t.id) >= 0) ? ESEC : CORE_END < 0 ? "면접 · 답 외우기" : D.order.indexOf(t.id) <= CORE_END ? "면접 · 꼭 나오는 답" : "면접 · 그 밖의 답") :
   t.t === "words" || t.t === "wrev" ? "작문 · 한자" : t.t === "un" || t.t === "essay" ? "작문 · 쓰기" : "면접 · 질문에 답하기";
 function showHome() {
   autoPin();
@@ -921,7 +923,7 @@ function showHome() {
     const warm = (ph === "exam" || rest) && buildReview(d).steps.length ? '<button class="btn wide" data-act="warm" style="margin-top:10px">말로 한 번 훑어보기 · ' + durText(sumSec(buildReview(d).steps)) + "</button>" : "";
     h += "<h1>" + (ph === "exam" ? "오늘은 시험 날이에요" : rest ? "오늘은 할 것이 없어요" : pin ? rn + "회분을 다 했어요" : "오늘 할 것을 다 했어요") + '</h1><p class="t-sub">' +
       (ph === "exam" ? "한자가 안 떠오르면 히라가나로 쓰고 멈추지 마세요." : rest ? (restName(d) ? restName(d) + " 날이라 비워 뒀어요. " : "") + (addDays(d, 1) === D.exam ? "내일은 시험 날이에요." : "") :
-        pin ? (rn < DAYS.length ? "아래에서 " + (rn + 1) + "회분을 누르면 이어서 할 수 있어요." : "세 회분을 다 했어요. 자유 연습과 '시험 날 볼 것'으로 계속 볼 수 있어요.") : tomorrowText(d)) + "</p>" +
+        pin ? (rn < DAYS.length ? "아래에서 " + (rn + 1) + "회분을 누르면 이어서 할 수 있어요." : ["", "한", "두", "세"][DAYS.length] + " 회분을 다 했어요. 자유 연습과 '시험 날 볼 것'으로 계속 볼 수 있어요.") : tomorrowText(d)) + "</p>" +
       (ph === "exam" ? '<a class="btn primary wide" href="#/exam">시험 가는 길에 볼 것</a>' + warm : rest ? warm :
         more && !pin ? '<button class="btn wide" data-act="more">내일 것 미리 하기</button>' : "") + dl;
   }
@@ -931,7 +933,7 @@ function showHome() {
   if (T.length) {
     h += '<h2 class="sec-h">' + (pin ? rn + "회분에 할 것" : "오늘 할 것") + ' <span class="small">' + (left ? "남은 것 " + durText(left) : "끝") + "</span></h2><ol class=\"tasks\">";
     // 13판(12/9 22:57 본인 말: "작문 자체를 일단 외우는 것 · 면접 암기하는 것처럼"): 만능 작문 11문장을 글의 순서대로 말해 보는 줄(기록 없이 몇 번이든)
-    const coreRow = FRU && isDone(FRU.id) ? '<li class="re" data-act="fr" data-k="coreall" role="button" tabindex="0"><span class="tn">＋</span><span class="tt">만능 작문 11문장 이어서 말하기</span><span class="ts">몇 번이든</span></li>' : "";
+    const coreRow = FRU && isDone(FRU.id) ? '<li class="re" data-act="fr" data-k="coreall" role="button" tabindex="0"><span class="tn">＋</span><span class="tt">만능 작문 10문장 이어서 말하기</span><span class="ts">몇 번이든</span></li>' : "";
     const h0 = h; h = "";
     let seenNow = false, sec = "", put = false;
     T.forEach((t, i) => {
