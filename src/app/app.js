@@ -1805,6 +1805,27 @@ function go(hsh) { navMark(); CUR = hsh; if (location.hash !== hsh) { try { loca
 window.addEventListener("hashchange", () => { if (location.hash === CUR) return; navMark(); CUR = location.hash; route(); });
 furiClass();
 autoPin();
+
+/* 20판(12/11 본인 말: "카타카나 글자 크기 차이가 별로 없어서 ア와 ッ가 헷갈림"): 작은 가나(ぁ っ ゃ ァ ッ ョ …)를 화면 어디서나 눈에 띄게 작게 */
+const SKG = /[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿ]+/g, SK1 = /[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿ]/;
+function markSmallKana(root) {
+  if (!root || !root.ownerDocument && root !== document) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n => {
+    const p = n.parentNode;
+    if (!p || !SK1.test(n.nodeValue) || (p.classList && p.classList.contains("sk")) || /^(TEXTAREA|SCRIPT|STYLE|INPUT|OPTION|TITLE)$/.test(p.nodeName) || (p.closest && p.closest("svg"))) return NodeFilter.FILTER_REJECT;
+    return NodeFilter.FILTER_ACCEPT; }});
+  const list = []; while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(n => { const f = document.createDocumentFragment(), t = n.nodeValue; let last = 0;
+    t.replace(SKG, (m, i) => { if (i > last) f.appendChild(document.createTextNode(t.slice(last, i))); const sp = document.createElement("span"); sp.className = "sk"; sp.textContent = m; f.appendChild(sp); last = i + m.length; return m; });
+    if (last < t.length) f.appendChild(document.createTextNode(t.slice(last)));
+    if (n.parentNode) n.parentNode.replaceChild(f, n); });
+}
+const skObs = new MutationObserver(ms => { skObs.disconnect();
+  try { ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) markSmallKana(n); else if (n.nodeType === 3 && n.parentNode && n.parentNode.nodeType === 1) markSmallKana(n.parentNode); })); } catch (e) {}
+  skObs.observe(document.body, {childList: true, subtree: true}); });
+skObs.observe(document.body, {childList: true, subtree: true});
+
 route();
+try { markSmallKana(document.body); } catch (e) {}
 window.__sakubun = {clockDay: clockDay, autoPin: autoPin, S: () => S, D: D, today: today, tasks: tasks, planFor: planFor, quotaK: quotaK, phase: phase, buildReview: buildReview, sumSec: sumSec, qTried: qTried, mockPool: mockPool, mockSeq: mockSeq, pickQs: pickQs, WNEED: WNEED, KEYUN: KEYUN, qDayPool: qDayPool, QGRP: QGRP, reload: () => { S = load(); route(); }};
 })();
