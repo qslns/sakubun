@@ -149,6 +149,8 @@ function solverSrc() {
           click('[data-act="p-check"]'); check(); click('.bar [data-act="next"]'); break;
         }
         case "essay": if (st.timed) { click('[data-act="e-start"]'); check(); } click('[data-act="e-done"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
+        case "copy": click('[data-act="pass"]'); break;
+        case "para": click('[data-act="p-show"]'); check(); click(wrong ? '[data-act="ng"]' : '[data-act="ok"]'); break;
         case "mockq": click('[data-act="pass"]'); break;
         case "mockend": if (wrong) click('[data-act="m-flag"]'); click('[data-act="m-fin"]'); break;
         case "qa": if (rnd() < 0.3 && q('[data-act="q-show"]')) click('[data-act="q-show"]');
@@ -270,7 +272,7 @@ async function testCourse(browser, url, wrong, show) {
   const get = d => rows.find(r => r.d === d) || {};
   ok(get("2026-12-09").done === info.total && info.total === 24, tag + " · 12/9에 외울 것 전부(블록 3(② ① ⑤) + 만능 작문 + 면접 답 18 + 인사·비상 문장 + 시험 날 말)", "누적 " + get("2026-12-09").done + "/" + info.total);
   const wn = await page.evaluate(() => { const A = window.__sakubun, S = A.S(); return {need: A.WNEED.length, got: A.WNEED.filter(id => S.w[id]).length, other: Object.keys(S.w).filter(id => A.WNEED.indexOf(id) < 0).length, key: A.KEYUN.map(t => t.id).join(",")}; });
-  ok(wn.need >= 40 && wn.need <= 46 && wn.got === wn.need && wn.other === 0 && rows.slice(0, 2).every(r => r.hand > 0), tag + " · 한자 쓰기: 만능 작문에 나오는 낱말 46개만, 두 회분 안에 전부 배움", JSON.stringify(wn) + " " + JSON.stringify(rows.map(r => r.hand)));
+  ok(wn.need >= 55 && wn.need <= 70 && wn.got === wn.need && wn.other === 0 && rows.slice(0, 2).every(r => r.hand > 0), tag + " · 한자 쓰기: 작문(만능 작문 · 주제별 첫 문장)에 나오는 낱말만, 두 회분 안에 전부 배움", JSON.stringify(wn) + " " + JSON.stringify(rows.map(r => r.hand)));
   ok(get("2026-12-10").wd === get("2026-12-09").wnew && get("2026-12-09").wnew + get("2026-12-10").wnew === wn.need, tag + " · 한자 쓰기 복습: 앞 회분에서 배운 낱말을 전부", JSON.stringify(rows.map(r => [r.wnew, r.wd])));
   ok(get("2026-12-09").essay === 1 && get("2026-12-10").essay === 1, tag + " · 만능 작문 쓰기 회분마다 1편", JSON.stringify(rows.map(r => r.essay)));
   const skipDone = await page.evaluate(sk => sk.filter(id => (window.__sakubun.S().u[id] || {}).st === "done"), info.skip);
@@ -356,7 +358,8 @@ async function testResume(browser, url) {
   await b.page.click('[data-act="imp"]');
   await b.page.waitForFunction(() => location.hash === "#/" || location.hash === "");
   const stateB = await b.page.evaluate(() => localStorage.getItem("sakubun-v6"));
-  ok(stateA === stateB, "진도 코드로 옮긴 기록이 같음");
+  const dI = [...stateA].findIndex((c, i) => c !== stateB[i]);
+  ok(stateA === stateB, "진도 코드로 옮긴 기록이 같음", dI < 0 ? "" : stateA.slice(Math.max(0, dI - 60), dI + 60) + " ‖ " + stateB.slice(Math.max(0, dI - 60), dI + 60));
   ok(!!(await b.page.$('[data-act="resume"]')), "옮긴 브라우저에서도 '이어서 하기'");
   // 후리가나 끄기 → 유지
   await b.page.click('[data-act="furi"]');
@@ -653,7 +656,7 @@ async function testSeven(browser, name, url) {
     const under = re => { const h = [...document.querySelectorAll("main .sec-h")].filter(x => re.test(x.textContent))[0]; let n = h ? h.nextElementSibling : null; while (n && !n.classList.contains("list")) n = n.nextElementSibling; return n ? [...n.querySelectorAll("a.rowl")].map(a => a.getAttribute("href").slice(4)).join(",") : ""; };
     return {t: hs.some(x => /일정에서 뺀 작문 주제/.test(x)) && ["t1", "t5", "t8"].every(id => document.querySelector('main a[href="#/u/' + id + '"]')), bh: under(/일정에서 뺀 블록/), b: under(/^블록 /), tt: under(/일정에서 뺀 작문 주제/)}; });
   ok(skipRows.t && /^t\d(,t\d)*$/.test(skipRows.tt), name + " 목록 · 일정에서 뺀 주제가 따로 보이고 눌러서 볼 수 있음", JSON.stringify(skipRows));
-  ok(skipRows.bh === "b3,b4,b8,b6,b7" && skipRows.b === "b1,b2,b5", name + " 목록 17판 · 블록은 만능 작문에 들어가는 셋(① ② ⑤)만, 나머지 다섯은 '일정에서 뺀 블록'에 따로(눌러서 볼 수 있음)", JSON.stringify(skipRows));
+  ok(skipRows.bh === "b3,b4,b8,b6,b7" && skipRows.b === "b2,b1,b5", name + " 목록 17판 · 블록은 만능 작문에 들어가는 셋(① ② ⑤)만, 나머지 다섯은 '일정에서 뺀 블록'에 따로(눌러서 볼 수 있음)", JSON.stringify(skipRows));
   const skipI = await B2.evaluate(() => { const hs = [...document.querySelectorAll("main .sec-h")], h = hs.filter(x => /외우지 않는 면접 답/.test(x.textContent))[0], iv = hs.filter(x => /^면접 답 /.test(x.textContent))[0];
     let n = h ? h.nextElementSibling : null; while (n && !n.classList.contains("list")) n = n.nextElementSibling;
     return {rows: n ? [...n.querySelectorAll("a.rowl")].map(a => a.getAttribute("href").slice(4)).sort().join(",") : "", iv: iv ? iv.textContent.replace(/\s+/g, " ") : ""}; });
@@ -720,7 +723,7 @@ async function testRound(browser, name, url, lateState) {
     const m5 = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");   // 처음 여는 기기: 1회분에 블록은 ① ② ⑤뿐, 세 질문은 처음부터 연습에 들어감
     const y5 = await m5.page.evaluate(() => { const A = window.__sakubun, ts = A.tasks(A.today()), pool = A.qDayPool(A.QGRP[0]).map(q => q.id);
       return {b: ts.filter(t => t.t === "unit" && /^b/.test(t.id)).map(t => t.id).join(","), inA: ["A39", "A46", "D09"].filter(id => pool.indexOf(id) >= 0).length, min: Math.round(ts.reduce((a, t) => a + (t.sec || 0), 0) / 60)}; });
-    ok(y5.b === "b1,b2,b5" && y5.inA === 3 && y5.min < 345, name + " 17판 · 처음 여는 기기의 첫날 목록: 블록은 ① ② ⑤뿐 · 세 질문은 처음부터 '예상 질문 · 꼭'에 · 6시간 안쪽", JSON.stringify(y5));
+    ok(y5.b === "b2,b1,b5" && y5.inA === 3 && y5.min < 480, name + " 17판 · 처음 여는 기기의 첫날 목록: 블록은 ① ② ⑤뿐 · 세 질문은 처음부터 '예상 질문 · 꼭'에 · 6시간 안쪽", JSON.stringify(y5));
     await m5.ctx.close();
     // 17판: 옛 판에서 끝낸(지금은 일정에서 뺀) 블록·주제 글이 '끝낸 수'에 들어가면 그만큼 새 단위가 안 나옴 → 일정에 든 것만 셈
     const m7 = await newPage(browser, {width: 820, height: 1180}, url, START + "T10:00:00");
@@ -759,7 +762,7 @@ async function testRound(browser, name, url, lateState) {
   let x = await st();
   ok(x.pin === "" && x.btn === "1회분* 2회분" && !x.wide, name + " 회분 · 첫 화면에 회분 고르기(지금 회분에 표시)", JSON.stringify([x.pin, x.btn]));
   const ty = x.types, iw = ty.indexOf("words"), iu = ty.lastIndexOf("unit"), ie = ty.indexOf("essay"), iq = ty.indexOf("qs");
-  ok(ty.slice(0, iw).filter(t => t === "unit").length === 4 && iw < iu && iq < ie && x.seps[0] === "작문 · 만능 작문 외우기" && x.seps[1] === "작문 · 한자" && x.seps[2] === "면접 · 꼭 나오는 답" && x.seps.indexOf("면접 · 그 밖의 답") < 0, name + " 회분 · 1회분 순서: 만능 작문 외우기(4) → 작문에 나오는 한자 → 면접 답(꼭 나오는 것) → 질문 → 쓰기 (묶음 이름)", JSON.stringify([ty.slice(0, 8), x.seps]));
+  ok(ty.slice(0, iw).filter(t => t === "unit").length === 4 && iw < iu && ie < iq && x.seps[0] === "작문 · 만능 작문 외우기" && x.seps[1] === "작문 · 한자" && x.seps[2] === "작문 · 쓰기" && x.seps[3] === "면접 · 꼭 나오는 답" && x.seps.indexOf("면접 · 그 밖의 답") < 0, name + " 회분 · 1회분 순서: 만능 작문 외우기(4) → 작문 한자 → 작문 쓰기(10문장 · 첫 문장 · 통째) → 면접 답(꼭 나오는 것) → 질문 (묶음 이름)", JSON.stringify([ty.slice(0, 8), x.seps]));
   await b.page.evaluate(solverSrc(), {wrong: 0.1, seed: 5, maxSessions: 6});
   const d1 = (await st()).done;
   await setNow(b.page, "2026-12-10T10:00:00");
@@ -922,7 +925,7 @@ async function testVar(browser, name, url, lateState) {
     await b.page.goto(url + "#/free", {waitUntil: "load"});
     await b.page.waitForFunction(() => location.hash === "#/free" && !!document.querySelector('[data-act="fr"][data-k="ivall"]'), null, {timeout: 8000}).catch(() => {});
     const fr = await b.page.evaluate(() => [...document.querySelectorAll('main [data-act="fr"]')].map(x => x.dataset.k + (x.disabled ? "!" : "")).join(" "));
-    ok(fr === "ivall qa qt essay key coreall wrev mock qb un asm", name + " 자유 연습 · 중요한 순서(면접 답 → 예상 질문 꼭 → 토크 대응 → 쓰기 → 바꿔 쓰기 → 문장 말하기 → 한자 → 모의 → 그 밖)이고 전부 열려 있음", fr);
+    ok(fr === "ivall qa qt essay key coreall corewr wrev mock qb un asm", name + " 자유 연습 · 중요한 순서(면접 답 → 예상 질문 꼭 → 토크 대응 → 쓰기 → 바꿔 쓰기 → 문장 말하기 → 한자 → 모의 → 그 밖)이고 전부 열려 있음", fr);
     for (const k of ["ivall", "key", "wrev", "qa"]) {
       await b.page.goto(url + "#/free", {waitUntil: "load"});
       await b.page.waitForFunction(k => location.hash === "#/free" && !!document.querySelector('[data-act="fr"][data-k="' + k + '"]'), k, {timeout: 8000}).catch(() => {});

@@ -47,21 +47,23 @@ const md = s => { const d = dt(s); return (d.getMonth() + 1) + "/" + d.getDate()
 const REDO13 = ["i13", "i28", "i5", "i9", "i12"];
 const REDO14 = ["i13"];   // 14판(12/10 새벽 본인 답): 졸업 작품 답을 '거미줄' 컨셉으로 다시 씀 — 한 번 더 배움
 const REDO16 = ["i13"];   // 16판(12/10 본인 답): 셋째 문장을 사실대로(패턴 매직은 네 번째 옷의 깃에 응용) — 한 번 더 배움
-const REDO18 = ["i1"];    // 18판(12/10 저녁): 자기소개를 수험 번호부터 말하고 인사로 끝나게 고침 — 한 번 더 배움
-function fresh() { return {v: 1, m13: 1, m14: 1, m16: 1, m18: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
+const REDO18 = ["i1"];
+const REDO19 = ["b2", "b1", "b5", "t16"];   // 19판(12/10 22:51): 만능 작문 단원을 손으로 외우는 흐름으로 바꿈 — 한 번 더 배움    // 18판(12/10 저녁): 자기소개를 수험 번호부터 말하고 인사로 끝나게 고침 — 한 번 더 배움
+function fresh() { return {v: 1, m13: 1, m14: 1, m16: 1, m18: 1, m19: 1, plan: {}, u: {}, s: {}, w: {}, q: {}, fx: {}, sess: null, log: {essay: [], mock: [], asm: [], un: []}, set: {furi: true, rate: 1, auto: true, qv: "k"}}; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.v === 1) { const f = fresh(); Object.assign(f, o); f.set = Object.assign(fresh().set, o.set || {}); f.log = Object.assign(fresh().log, o.log || {});
     if (!o.m13) REDO13.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m14) REDO14.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m16) REDO16.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     if (!o.m18) REDO18.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
+    if (!o.m19) REDO19.forEach(id => { if (f.u[id] && f.u[id].st === "done") f.u[id] = {st: "new"}; });
     return migrate7(f); } } catch (e) {}
   return fresh();
 }
 // 7판(12/6 밤): 손으로 쓰기 없음 — 하던 연습 안의 '손으로 쓰기'는 '말하기'로 바꾸고, 하다 만 '손으로 쓸 낱말'은 접음. 진도(끝낸 단위·날짜)는 그대로.
 function migrate7(f) {
   const s = f.sess;
-  if (s && !s.fin && Array.isArray(s.steps)) {
+  if (s && !s.fin && Array.isArray(s.steps) && !s.orig) {   // 19판: 새로 만든 연습(orig 있음)은 손으로 쓰기 그대로
     if (s.kind === "words") f.sess = null;
     else s.steps.forEach(x => { if (x.t === "recall" && x.mode === "write") { x.mode = "say"; if (x.st === "손으로 쓰기") x.st = "말하기"; } });
   }
@@ -183,7 +185,7 @@ const WNEED = (() => {
   FRU.blocks.forEach(b => { core += U[b].s.map(x => SE[x].plain).join(""); });
   KEYUN.forEach(t => { vr += (t.fp || "") + (t.x || []).map(x => x.plain).join("") + (t.lp || ""); });
   const a = D.worder.filter(id => core.indexOf(stem(W[id])) >= 0);
-  return a;   // 18판: 손으로 쓸 한자는 만능 작문에 나오는 낱말만(주제별 첫 문장의 낱말 — 대부분 가타카나·이름 — 은 일정에서 뺌)
+  return a.concat(D.worder.filter(id => a.indexOf(id) < 0 && vr.indexOf(stem(W[id])) >= 0));   // 19판: 작문에 나오는 한자 전부(만능 작문 → 주제별 첫 문장). 면접에만 나오는 낱말은 없음 // — 대부분 가타카나·이름 — 은 일정에서 뺌)
 })();
 const WNEEDSET = {}; WNEED.forEach(id => { WNEEDSET[id] = 1; });
 const wordsLearned = d => WNEED.filter(id => S.w[id] && S.w[id].i < d);   // 어제까지 배운 낱말(오늘 복습할 것)
@@ -264,7 +266,7 @@ function planFor(d) {
   if (old) {   // 오늘 이미 끝낸 것은 목록에 남기고(✓), 복습을 한 만큼도 그대로 둠
     const did = (old.new || []).filter(id => U[id] && isDone(id));
     P.new = did.concat(P.new.filter(id => did.indexOf(id) < 0));
-    ["rev", "rs", "rb", "sw", "lt", "ag", "qd", "wd"].forEach(k => { if (old[k] != null) P[k] = old[k]; });
+    ["rev", "rs", "rb", "sw", "lt", "ag", "qd", "wd", "cw"].forEach(k => { if (old[k] != null) P[k] = old[k]; });
   }
   if (d >= D.start && d <= D.exam) { S.plan[d] = P; save(); }
   return P;
@@ -279,7 +281,7 @@ function dueUnits(d) {
 // 7판: 복습은 전부 말로(손으로 쓰기 없음). 블록: 다음 날 문장 말하기 + 질문에 답하기, 그 뒤로는 문장 말하기. 주제·인사: 문장 말하기. 면접 답: 다음 날 문장 말하기, 그 뒤로는 질문 듣고 답하기.
 function reviewSteps(u, k, light) {
   const g = "rev:" + u.id, st = "복습";
-  const rec = () => u.s.map(s => ({t: "recall", s: s, mode: "say", g: g, st: st}));
+  const rec = () => u.s.map(s => ({t: "recall", s: s, mode: isEssU(u) ? "write" : "say", g: g, st: st}));   // 19판: 만능 작문 문장은 손으로
   const spk = [{t: "speak", u: u.id, g: g, st: st}];
   if (u.kind === "b") return light ? spk : k === 0 ? rec().concat(spk) : rec();
   if (u.kind === "i") return light || k > 0 ? spk : rec();
@@ -287,7 +289,7 @@ function reviewSteps(u, k, light) {
 }
 // 전체 복습 — 끝낸 단위를 전부 한 번씩, 말로(7판: write 는 쓰지 않음). 블록만 돌릴 때도 씀.
 function sweepSteps(u, write, g, label) {
-  const st = label || "전체 복습", rc = s => ({t: "recall", s: s, mode: "say", g: g, st: st});
+  const st = label || "전체 복습", rc = s => ({t: "recall", s: s, mode: isEssU(u) ? "write" : "say", g: g, st: st});
   if (u.kind === "b") return u.s.map(rc);
   if (u.kind === "t") return (u.fr ? [] : [{t: "pick", u: u.id, sel: [], g: g, st: st}]).concat(u.s.map(rc));
   if (u.kind === "i") return [{t: "speak", u: u.id, g: g, st: st}];
@@ -314,10 +316,10 @@ function buildReview(d) {
   if (light && !P.lt) {
     if (!sweep) BLK.forEach(u => { if (isDone(u.id) && !covered[u.id] && put([{t: "speak", u: u.id, g: "lt:" + u.id, st: "복습"}])) covered[u.id] = 1; });
     Object.keys(S.s).filter(id => SE[id] && S.s[id].m > 0 && !covered[SE[id].u] && isDone(SE[id].u) && !SKIPSET[SE[id].u])
-      .sort((a, b) => S.s[b].m - S.s[a].m).slice(0, 12).forEach(id => { put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]); });
+      .sort((a, b) => S.s[b].m - S.s[a].m).slice(0, 12).forEach(id => { put([{t: "recall", s: id, mode: isEssU(U[SE[id].u]) ? "write" : "say", g: "x:" + id, st: "복습"}]); });
   } else if (!light) {
     Object.keys(S.s).filter(id => SE[id] && S.s[id].x && S.s[id].x <= d && !covered[SE[id].u] && !SKIPSET[SE[id].u]).forEach(id => {
-      put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]);
+      put([{t: "recall", s: id, mode: isEssU(U[SE[id].u]) ? "write" : "say", g: "x:" + id, st: "복습"}]);
     });
   }
   // 전날까지 막힌 질문 가운데 답이 '짧은 답'뿐인 것(문장 복습으로는 다시 안 나옴) — 질문 듣고 답하기로
@@ -344,8 +346,18 @@ function againSteps(a, d) {
 /* ---------- 연습 한 판(세션) 만들기 ---------- */
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function scramble(n) { const id = Array.from({length: n}, (_, i) => i); if (n < 2) return id; for (let k = 0; k < 20; k++) { const p = shuffle(id); if (p.some((v, i) => v !== i)) return p; } return id.reverse(); }
+const isEssU = u => !!FRU && !!u && (u.id === FRU.id || FRU.blocks.indexOf(u.id) >= 0);
+const essW = id => !!W[id] && isEssU(U[W[id].u]);
+const essIds = () => { if (!FRU) return []; let ids = []; FRU.blocks.forEach(b => { ids = ids.concat(U[b].s); }); return FRU.s.slice(0, 1).concat(ids, FRU.s.slice(1)); };
 function unitSteps(u, free) {
   const g = free ? "free:" + u.id : "unit:" + u.id;
+  /* 19판(12/10 22:51 본인 말: "만능 작문을 외우고 안 보고 쓰는 연습이 없음 · 작문에 나오는 한자를 다 쓸 줄 알아야 · 손으로 안 보고 주제에 맞게 쓰는 게 목적"):
+     만능 작문의 단원(블록 ② ① ⑤ · 첫 문장과 끝 문장)은 손으로 — 보기 → 이 단원의 한자(처음이면 따라 쓰기 → 안 보고 쓰기) → 문장마다 보고 쓰기 → 안 보고 쓰기(틀리면 뒤에서 다시) → 단원 통째로 안 보고 쓰기 */
+  if (isEssU(u)) {
+    const hs = D.words.filter(w => WNEEDSET[w.id] && w.u === u.id).map(w => ({t: "hw", w: w.id, ph: S.w[w.id] ? 1 : 0, isNew: S.w[w.id] ? 0 : 1, g: g, st: "한자"}));
+    return [{t: "view", u: u.id, g: g, st: "보기"}].concat(hs, u.s.map(s => ({t: "copy", s: s, g: g, st: "보고 쓰기"})),
+      u.s.map(s => ({t: "recall", s: s, mode: "write", g: g, st: "안 보고 쓰기"})), [{t: "para", u: u.id, g: g, st: "통째로 쓰기"}]);
+  }
   let steps = [{t: "view", u: u.id, g: g, st: "보기"}];
   let cl = [];
   // 10판(12/9 밤 본인 말: "한 질문에 답 하나" · "문법 공부는 안 하겠음"): 면접 답은 보기 → 질문 듣고 답하기뿐. 빈칸은 손으로 쓸 글(블록 · 만능 작문)에만
@@ -361,8 +373,9 @@ function unitSteps(u, free) {
 function makeSession(kind, id, title, steps) {
   const groups = {};
   steps.forEach(s => { if (s.g) groups[s.g] = (groups[s.g] || 0) + 1; });
+  const orig = JSON.stringify(steps);   // 19판: 끝난 뒤 '다시 하기'
   steps.push({t: "done"});
-  return {kind: kind, id: id || "", title: title, steps: steps, pos: 0, groups: groups, d: today(), n1: 0, ok1: 0, missed: []};
+  return {orig: orig, kind: kind, id: id || "", title: title, steps: steps, pos: 0, groups: groups, d: today(), n1: 0, ok1: 0, missed: []};
 }
 function pickTopic(logKey) {
   const pool = topicsReady();
@@ -392,7 +405,7 @@ function buildSession(task) {
   if (task.t === "review") { const d = today(); return makeSession("review", "", dayRow(d).full ? "전체 복습" : "복습", reviewPart(d)); }
   if (task.t === "unit") { const u = U[task.id]; return makeSession("unit", u.id, utitle(u), unitSteps(u, task.free)); }
   if (task.t === "words") {
-    const ws = planFor(today()).words.filter(id => !S.w[id]);
+    const ws = planFor(today()).words.filter(id => !S.w[id] && !essW(id));
     return makeSession("words", "", "손으로 쓸 낱말", ws.map(w => ({t: "hw", w: w, ph: 0, isNew: 1, g: "wn:" + w, st: "손으로 쓸 낱말"})));
   }
   if (task.t === "asm") {
@@ -430,6 +443,10 @@ function buildSession(task) {
   if (task.t === "ivall") {   // 11판 자유 연습: 면접 답 한 바퀴(질문 듣고 한 문장) — 기록은 틀린 문장만
     const us = COURSE.filter(u => u.kind === "i" && isDone(u.id));
     return us.length ? makeSession("ivall", "", "면접 답 한 바퀴", us.map(u => ({t: "speak", u: u.id, g: "fp:" + u.id, st: "면접 답"}))) : null;
+  }
+  if (task.t === "cw" || task.t === "corewr") {   // 19판: 만능 작문 문장을 글의 순서대로 안 보고 손으로(틀리면 뒤에서 다시)
+    const ids = essIds(); if (!ids.length) return null;
+    return makeSession("cw", "", "만능 작문 " + ids.length + "문장 안 보고 쓰기", ids.map(x => ({t: "recall", s: x, mode: "write", g: task.t === "cw" ? "cw:" + today() : "fp:cw", st: "안 보고 쓰기"})));
   }
   if (task.t === "coreall") {   // 11판 자유 연습: 만능 작문 문장 말하기(틀 문장 + 블록 ②①⑤)
     if (!FRU || !isDone(FRU.id)) return null;
@@ -471,9 +488,11 @@ function mockSeq() {
 
 /* ---------- 오늘 할 것 ---------- */
 // 7판: 12/6에 해 보니 앱 어림보다 두 배 가까이 걸림(본인 말) → 실제에 맞춤
-const SEC = {view: 40, hwNew: 150, hw: 25, cloze: 35, order: 60, write: 180, say: 45, speak: 80, pick: 40, mockq: 50, mockend: 120, qa: 45, unseen: 360};
+const SEC = {copy: 75, para: 110, view: 40, hwNew: 150, hw: 25, cloze: 35, order: 60, write: 180, say: 45, speak: 80, pick: 40, mockq: 50, mockend: 120, qa: 45, unseen: 360};
 const QBATCH = 10;   // 예상 질문은 10개씩 한 판
 function stepSec(s) {
+  if (s.t === "copy") return SEC.copy;
+  if (s.t === "para") return SEC.para * U[s.u].s.length;
   if (s.t === "view") return SEC.view * U[s.u].s.length;
   if (s.t === "hw") return s.isNew ? SEC.hwNew : SEC.hw;
   if (s.t === "recall") return s.mode === "write" ? SEC.write : SEC.say;
@@ -497,7 +516,10 @@ function tasks(d) {
       sub: isNext ? "문장 " + (part.length - nw) + (nw ? " · 낱말 " + nw : "") : "", sec: done ? 0 : isNext ? sumSec(part) : (total - sumSec(part)) / Math.max(1, rn - rb - 1)});
   }
   const words = [], units = [], essays = [], mocks = [];
-  if (P.words && P.words.length) { const lw = P.words.filter(id => !S.w[id]); words.push({t: "words", done: !lw.length, title: "새 한자 낱말 " + P.words.length + "개", sub: "획순 보고 따라 쓰기", sec: lw.length * SEC.hwNew}); }
+  const pw = (P.words || []).filter(id => !essW(id));   // 19판: 만능 작문 단원에서 배우는 한자는 그 단원에서(여기는 나머지 — 주제별 첫 문장 등)
+  if (pw.length) { const lw = pw.filter(id => !S.w[id]); words.push({t: "words", done: !lw.length, title: "작문 한자 " + (lw.length || pw.length) + "개", sub: "따라 쓰기 → 안 보고 쓰기", sec: lw.length * (SEC.hwNew + SEC.hw)}); }
+  const cws = [];   // 19판: 만능 작문 문장을 안 보고 손으로
+  if (dayRow(d).cw && FRU) cws.push({t: "cw", done: (P.cw || 0) >= dayRow(d).cw, title: "만능 작문 " + essIds().length + "문장 안 보고 쓰기", sub: "한국어를 보고 한 문장씩 · 틀리면 다시", sec: essIds().length * SEC.write, off: ![FRU.id].concat(FRU.blocks).every(isDone)});
   P.new.forEach(id => { const u = U[id]; units.push({t: "unit", id: id, done: isDone(id), title: u.fr ? "만능 작문 · 첫 문장과 끝 문장" : utitle(u), sub: "새로", sec: isDone(id) ? 0 : sumSec(unitSteps(u))}); });
   const ready = topicsReady().length > 0;
   const eDone = logCount("essay", d), eAll = FRU ? S.log.essay.filter(x => x.t === FRU.id).length : 0;
@@ -536,16 +558,21 @@ function tasks(d) {
      새 단원을 배우는 회분은 만능 작문 외우기 → 작문에 나오는 한자 → 면접 답(꼭 나오는 것부터) → 질문 → 쓰기 순서. 복습하는 회분은 그대로. */
   if (d <= lastNewDay) {
     const ess = FRU ? [FRU.id].concat(FRU.blocks) : [], uE = units.filter(t => ess.indexOf(t.id) >= 0), uR = units.filter(t => ess.indexOf(t.id) < 0);
-    return revs.slice(0, 1).concat(uE, words, wrevs, uR, ag1, revs.slice(1), qts, qA, qT, uns, E.splice(0, 1), qB, E, mocks, ag2);
+    // 19판: 작문을 먼저 — 만능 작문 단원(한자 · 보고 쓰기 · 안 보고 쓰기) → 남은 작문 한자 → 문장 안 보고 쓰기 → 주제별 첫 문장 → 통째 쓰기 → 면접
+    return revs.slice(0, 1).concat(uE, words, wrevs, cws, uns, E.splice(0, 1), uR, ag1, revs.slice(1), qts, qA, qT, qB, E, mocks, ag2);
   }
-  let out2 = revs.slice(0, 1).concat(units, ag1, wrevs);
+  let out2 = revs.slice(0, 1).concat(units, words, wrevs, cws, uns);
   if (E.length) out2.push(E.shift());
-  out2 = out2.concat(revs.slice(1), qts, qA, qT, words, uns);
-  if (E.length) out2.push(E.shift());
-  out2 = out2.concat(qB, E, mocks, ag2);
-  return out2;
+  return out2.concat(ag1, revs.slice(1), qts, qA, qT, qB, E, mocks, ag2);
 }
 const nextTask = d => tasks(d).filter(t => !t.done && !t.off)[0] || null;
+// 19판(본인 말: "한 단원을 다 하고 다음으로 넘어가면 그다음 단원으로 — 하지 않은 이전 단원이 아니라"): 방금 한 것의 다음 칸부터
+const tkey = t => t ? t.t + "|" + (t.id || t.grp || "") + "|" + (t.t === "qs" || t.t === "review" || t.t === "essay" ? t.title : "") : "";
+function nextAfter(d, from) {
+  const T = tasks(d).filter(t => !t.off), i = from ? T.findIndex(t => tkey(t) === from) : -1;
+  if (i >= 0) { if (!T[i].done) return T[i]; const nx = T.slice(i + 1).filter(t => !t.done)[0]; if (nx) return nx; }
+  return nextTask(d);
+}
 function liveSess() {
   const s = S.sess;
   if (!s || s.fin) return null;
@@ -882,7 +909,7 @@ function roundsHtml(d) {
 }
 const ESEC = "작문 · 만능 작문 외우기", CORE_END = D.order.indexOf("e2");   // 날짜표 순서에서 '시험 날에 쓰는 말'(e2) 앞까지가 꼭 나오는 질문의 답
 const taskSec = t => t.t === "review" ? "복습" : t.t === "unit" ? (FRU && (t.id === FRU.id || FRU.blocks.indexOf(t.id) >= 0) ? ESEC : CORE_END < 0 ? "면접 · 답 외우기" : D.order.indexOf(t.id) <= CORE_END ? "면접 · 꼭 나오는 답" : "면접 · 그 밖의 답") :
-  t.t === "words" || t.t === "wrev" ? "작문 · 한자" : t.t === "un" || t.t === "essay" ? "작문 · 쓰기" : "면접 · 질문에 답하기";
+  t.t === "words" || t.t === "wrev" ? "작문 · 한자" : t.t === "un" || t.t === "essay" || t.t === "cw" ? "작문 · 쓰기" : "면접 · 질문에 답하기";
 function showHome() {
   autoPin();
   const d = today(), ph = phase(d), pin = !!S.pin, rn = roundNo(d), cd = clockDay();
@@ -903,7 +930,7 @@ function showHome() {
     app.innerHTML = h;
     return;
   }
-  const T = tasks(d), nx = nextTask(d);
+  const T = tasks(d), nx = nextAfter(d, S.lastFrom);
   const left = T.filter(t => !t.done).reduce((a, t) => a + t.sec, 0);   // 7판: 아직 잠긴 것(작문 한 편 등)도 오늘 할 것이라 시간에 넣음
   const none = !D.units.some(u => isDone(u.id)) && !D.words.some(w => S.w[w.id]);
   if (pin && cd >= D.exam) h += '<a class="btn primary wide" href="#/exam" style="margin-bottom:22px">' + (cd === D.exam ? "오늘은 시험 날이에요 · " : "") + "시험 날 볼 것</a>";
@@ -971,7 +998,7 @@ V.view = function (st) {
   let h = "";
   if (u.fr) {
     h += '<p class="eyebrow">작문은 이 글 하나로</p><h2>' + esc(u.ko) + '</h2><ul class="plan3"><li>작문은 이 글 하나만 외워요: ' + esc(comboText(u)) + " (" + u.n + "자). 어떤 주제가 나와도 이 글을 조금 바꿔서 써요.</li>" + VAR_RULES +
-      "</ul><p class=\"inst\" style=\"margin-top:18px\">여기서는 만능 작문의 첫 문장과 끝 문장(" + u.s.length + "개)을 외워요. 가운데 9문장은 블록 ② · ① · ⑤예요.</p>";
+      "</ul><p class=\"inst\" style=\"margin-top:18px\">여기서는 만능 작문의 첫 문장과 끝 문장(" + u.s.length + "개)을 외워요. 가운데 " + u.blocks.reduce((n, b) => n + U[b].s.length, 0) + "문장은 블록 ② · ① · ⑤예요.</p>";
   } else if (u.kind === "t") {
     h += '<p class="eyebrow">작문 주제</p><h2 class="ja">' + u.ja + '</h2><p class="ko sub">' + esc(u.ko) + "</p>" +
       '<ul class="plan3"><li>' + esc(comboText(u)) + "</li><li>조립하면 " + u.n + "자 · 원고지 " + u.rows + "줄</li></ul><p class=\"inst\" style=\"margin-top:18px\">이 주제의 첫 문장과 끝 문장" + (u.s.length > 2 ? ", 전용 문장" : "") + "을 외워요.</p>";
@@ -1020,8 +1047,20 @@ V.recall = function (st) {
     (s.when ? '<p class="eyebrow">' + esc(s.when) + "</p>" : "") + '<p class="ko">' + esc(s.ko) + "</p>";
   if (st.hint && !st.shown) h += '<p class="hint">첫머리</p><p class="jmid ja">' + (s.chunks.length ? s.chunks[0].h : esc(s.kana.slice(0, 4))) + "…</p>";
   if (!st.shown) return {body: h, bar: (st.hint ? "" : B("r-hint", "힌트", "narrow")) + B("r-show", "정답 보기", "primary")};
-  h += '<div class="reveal"><p class="jbig ja">' + s.html + "</p>" + (wr ? '<p class="small" style="margin-top:10px">한자를 히라가나로 썼어도 문장이 맞으면 맞음이에요.</p>' : "") + glossHtml(st.s, false) + "</div>";
+  h += '<div class="reveal"><p class="jbig ja">' + s.html + "</p>" + (wr ? '<p class="small" style="margin-top:10px">한자까지 모범 글대로 썼으면 맞음. 한자를 틀렸거나 빠졌으면 틀림 — 뒤에서 한 번 더 나와요.</p>' : "") + glossHtml(st.s, false) + "</div>";
   return {body: h, bar: playBtn([s.au]).replace('class="play"', 'class="btn narrow"') + B("ng", "틀림", "ng") + B("ok", "맞음", "primary")};
+};
+V.copy = function (st) {   // 19판: 보면서 종이에 그대로 쓰기
+  const s = SE[st.s];
+  return {body: '<p class="inst">보면서 종이에 그대로 쓰세요. 한자도 그대로 써요.</p><p class="jbig ja">' + s.html + '</p><p class="ko sub">' + esc(s.ko) + "</p>",
+    bar: playBtn([s.au]).replace('class="play"', 'class="btn narrow"') + B("pass", "다 썼어요", "primary")};
+};
+V.para = function (st) {   // 19판: 단원 통째로 안 보고 쓰기
+  const u = U[st.u];
+  let h = '<p class="inst">한국어를 보고, 안 보고 종이에 이어서 쓰세요.</p>' + u.s.map((s, i) => '<p class="ko">' + (i + 1) + ". " + esc(SE[s].ko) + "</p>").join("");
+  if (!st.shown) return {body: h, bar: B("p-show", "정답 보기", "primary")};
+  h += '<div class="reveal">' + u.s.map(s => '<p class="jmid ja" style="margin-top:8px">' + SE[s].html + "</p>").join("") + '<p class="small" style="margin-top:10px">한 문장이라도 틀리거나 빠졌으면 틀림 — 뒤에서 한 번 더 나와요.</p></div>';
+  return {body: h, bar: B("ng", "틀림", "ng") + B("ok", "맞음", "primary")};
 };
 V.speak = function (st) {
   const u = U[st.u];
@@ -1124,8 +1163,9 @@ V.done = function (st, sess) {
   if (sess.n1) h += '<p class="lede">' + (sess.kind === "mock" ? "막히지 않은 것" : "처음에 바로 맞은 것") + ' <b class="num">' + sess.ok1 + " / " + sess.n1 + "</b></p>";
   const ms = sess.missed.filter((x, i, a) => a.indexOf(x) === i && SE[x]);
   if (ms.length) h += '<h2 class="sec-h">틀렸던 문장 <span class="small">내일 복습에 다시 나와요</span></h2>' + ms.map(s => sentRow(s, true)).join("");
-  const nx = nextTask(today());
-  return {body: h, bar: B("home", "홈", "narrow") + (nx ? B("next", "다음: " + esc(nx.title), "primary") : B("home", "오늘 할 것 끝", "primary"))};
+  if (sess.from && S.lastFrom !== sess.from) { S.lastFrom = sess.from; save(); }
+  const nx = nextAfter(today(), sess.from || S.lastFrom);
+  return {body: h, bar: B("home", "홈", "narrow") + (sess.orig ? B("redo", "다시 하기", "narrow") : "") + (nx ? B("next", "다음: " + esc(nx.title), "primary") : B("home", "오늘 할 것 끝", "primary"))};
 };
 
 /* 앞 문제 다시 보기: RVK = 지금 문제에서 몇 개 앞을 보고 있는지(0 = 지금 문제). 저장하지 않음(새로고침하면 지금 문제).
@@ -1224,6 +1264,7 @@ function groupDone(g, sess) {
   else if (k === "un") { S.log.un.push({d: d, t: id, ok: cur().bad ? 0 : 1}); }
   if (k === "lt") { const P = planFor(d); (P.sw = P.sw || {})[id] = 1; }
   if (k === "ag") { const P = planFor(d); (P.ag = P.ag || {})[id] = 1; }
+  if (k === "cw") { const P = planFor(d); P.cw = (P.cw || 0) + 1; }
   if (k === "w") { const P = planFor(d); (P.wd = P.wd || {})[id] = 1; }   // 11판: 오늘 복습한 낱말
   if (k === "lt" || k === "x" || k === "w") planFor(d).rev = 1;
 }
@@ -1347,6 +1388,7 @@ function showFree() {   // 11판(12/9 21:31 "자유 연습은 중요도순으로
   h += row("essay", ready, "4. 만능 작문 쓰기 (30분)", S.log.essay.length + "편 씀", lock);
   h += row("key", unReady(), "5. 주제별 첫 문장 쓰기", "핵심 주제 " + KEYUN.length + "개", lock);
   h += row("coreall", !!FRU && isDone(FRU.id), "6. 만능 작문 문장 말하기", "틀 문장 + 블록 ② ① ⑤", lock);
+  h += row("corewr", !!FRU && isDone(FRU.id), "6-1. 만능 작문 안 보고 쓰기", "한 문장씩 손으로 · 틀리면 다시", lock);
   h += row("wrev", wl > 0, "7. 한자 쓰기", "배운 낱말 " + wl + "개", "한자 낱말을 배우면 열려요");
   h += row("mock", mp >= 5, "8. 면접 모의 (질문 9개쯤)", S.log.mock.length + "번 함", "답을 외운 질문이 5개가 되면 열려요");
   h += row("qb", qb > 0, "9. 예상 질문 · 그 밖", qb + "개", "답을 외우면 열려요");
@@ -1506,12 +1548,17 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && at
 function startTask(task) {
   const s = buildSession(task);
   if (!s || s.steps.length < 2) { toast("지금은 할 수 있는 것이 없어요"); return; }
-  S.sess = s; save();
+  s.from = tkey(task); S.sess = s; save();
   RVK = 0;
   go("#/run");
 }
 const ACT = {
-  next() { const live = liveSess(); if (live) { go("#/run"); return; } const t = nextTask(today()); if (t) startTask(t); else go("#/"); },
+  next() { const live = liveSess(); if (live) { go("#/run"); return; } const t = nextAfter(today(), S.lastFrom); if (t) startTask(t); else go("#/"); },
+  redo() {   // 19판: 방금 끝낸 것을 그대로 한 번 더(연습만 — 진도·기록은 안 바뀜)
+    const s0 = S.sess; if (!s0 || !s0.orig) { go("#/"); return; }
+    const steps = JSON.parse(s0.orig).map(x => { x = resetStep(x); delete x.retry; if (x.g) x.g = "fp:" + x.g; return x; });
+    S.sess = makeSession(s0.kind, s0.id, s0.title.replace(/ · 다시$/, "") + " · 다시", steps); S.sess.from = s0.from; save(); RVK = 0; go("#/run"); showRun(); window.scrollTo(0, 0);
+  },
   resume() { go("#/run"); },
   "unit-open"(el) { if (U[el.dataset.u]) go("#/u/" + el.dataset.u); },
   round(el) { const x = el.dataset.d; if (!D.days[x]) return; S.pin = x; save(); showHome(); window.scrollTo(0, 0); },
@@ -1607,6 +1654,7 @@ const ACT = {
   "o-clear"() { const st = cur(); st.built = []; save(); showRun(); },
   "o-check"() { const st = cur(), ch = SE[st.s].chunks; st.chk = 1; st.res = st.built.map(i => ch[i].p).join("") === ch.map(c => c.p).join("") ? 1 : 0; save(); showRun(); if (S.set.auto) play([SE[st.s].au]); },
   "r-hint"() { const st = cur(); st.hint = 1; save(); showRun(); },
+  "p-show"() { const st = cur(); st.shown = 1; save(); showRun(); },
   "r-show"() { const st = cur(); st.shown = 1; save(); showRun(); if (S.set.auto) play([SE[st.s].au]); },
   "q-show"() { const st = cur(); st.qshow = 1; save(); showRun(); },
   "s-show"() { const st = cur(); st.shown = 1; save(); showRun(); if (S.set.auto) play(U[st.u].say.map(s => SE[s].au)); },

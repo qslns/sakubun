@@ -144,7 +144,8 @@ for _q in L.QS:
 SKIP = ["t2", "t3", "t7", "t4", "t1", "t8", "t5"] + B_SKIP + I_SKIP
 assert sorted(T + [x for x in SKIP if x.startswith("t")]) == sorted(t["id"] for t in L.TOPICS)
 #   순서(못 끝내면 아래쪽이 다음 날로): 만능 작문 재료(블록 ②⑤ · 틀) → 자기소개 → 인사·비상 문장 → 꼭 나오는 질문의 답 11 → 시험 날 말 → 블록 ③④⑧⑥⑦ → 그 밖의 면접 답 15
-ORDER = ["b1", "b2", "b5", "t16", I_CORE[0], "e1"] + I_CORE[1:] + ["e2"] + I_REST
+# 19판: 만능 작문 단원은 글의 순서(② → ① → ⑤ → 첫·끝 문장)
+ORDER = ["b2", "b1", "b5", "t16", I_CORE[0], "e1"] + I_CORE[1:] + ["e2"] + I_REST
 assert sorted(ORDER) == sorted(B_USE + T + I_CORE + ["e1", "e2"]) and len(set(ORDER)) == len(ORDER)
 
 # 작문(10판 → 11판): 만능 작문 하나를 손으로 계속 씀 — 통째 쓰기 하루 2편. ESEQ = 편마다 내놓는 주제.
@@ -169,8 +170,8 @@ ESEQ = ["n28", "n30", "n31", "n29", "n30", "n32", "n33", "n06"]
 #   again: 1 / full: 2 = '한 번 더 · 면접 답'(질문 듣고 한 문장으로 답하기). rev = 복습 첫 바퀴와 막힌 문장의 시간 상한.
 # 18판(12/10 저녁): 두 회분으로 줄임(셋째 회분 없음) · 쓰기는 회분마다 한 편 · 날마다 하는 질문은 '꼭'과 '토크 대응'만(qg) · 손으로 쓸 한자는 만능 작문에 나오는 46개만.
 DAYS = {
-    "2026-12-09": {"min": 270, "b": 3, "t": 1, "i": 18, "e": 2, "rev": 10, "again": 1, "w": 26, "wr": 1, "essay": 1, "qall": 1, "qg": "at", "un": 10, "mock": 1},
-    "2026-12-10": {"min": 240, "full": 2, "rev": 60, "w": 20, "wr": 1, "essay": 1, "qall": 1, "qg": "at", "un": 10, "mock": 1},
+    "2026-12-09": {"min": 330, "b": 3, "t": 1, "i": 18, "e": 2, "rev": 10, "again": 1, "w": 60, "wr": 1, "cw": 1, "essay": 1, "qall": 1, "qg": "at", "un": 10, "mock": 1},
+    "2026-12-10": {"min": 270, "full": 2, "rev": 60, "w": 20, "wr": 1, "cw": 1, "essay": 1, "qall": 1, "qg": "at", "un": 10, "mock": 1},
 }
 REST = {}
 
