@@ -780,7 +780,7 @@ def main():
 
     data = {
         "exam": C["exam"], "start": C.get("start"), "days": days, "rest": C.get("rest", {}),
-        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "order": order, "skip": skip, "off": off_sids, "eseq": C.get("eseq") or [],
+        "units": units, "sents": sents, "words": wordlist, "worder": worder, "strokes": strokes, "kz": json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "content", "kz_sub.json"), encoding="utf-8")), "order": order, "skip": skip, "off": off_sids, "eseq": C.get("eseq") or [],
         "qs": qs, "qcats": C.get("qcats", []), "qch": C.get("qch", []), "unseen": unseen, "frames": frames, "voc": voc,
         "notes": C.get("notes", {}), "gl": gl, "gp": gp, "qw": qw,
     }

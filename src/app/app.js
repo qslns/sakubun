@@ -70,7 +70,26 @@ function migrate7(f) {
   return f;
 }
 let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { try { S.mt = Date.now(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+// 20판: 진도 합치기(다른 기기에서 가져온 코드) — 끝낸 단원 · 배운 낱말 · 기록은 양쪽 것을 모두, 그 밖의 값은 더 최근에 저장한 쪽
+function mergeState(a, b) {
+  if (!b || b.v !== 1) return a;
+  const N = (b.mt || 0) > (a.mt || 0) ? b : a, O = N === b ? a : b, o = JSON.parse(JSON.stringify(N));
+  const mapM = (k, f) => { const X = N[k] || {}, Y = O[k] || {}, Z = {}; Object.keys(X).concat(Object.keys(Y)).forEach(id => { const x = X[id], y = Y[id]; Z[id] = x == null ? y : y == null ? x : f(x, y); }); o[k] = JSON.parse(JSON.stringify(Z)); };
+  const rk = r => (r.st === "done" ? 1000 : 0) + (r.k || 0);
+  mapM("u", (x, y) => rk(y) > rk(x) ? y : x);
+  mapM("w", (x, y) => (y.k || 0) > (x.k || 0) ? y : x);
+  mapM("q", (x, y) => (y.n || 0) > (x.n || 0) ? y : x);
+  mapM("s", (x, y) => Object.assign({}, x, {m: Math.max(x.m || 0, y.m || 0)}));
+  o.log = Object.assign({}, N.log || {});
+  Object.keys(Object.assign({}, N.log || {}, O.log || {})).forEach(k => { const seen = {}, arr = []; [(N.log || {})[k] || [], (O.log || {})[k] || []].forEach(l => l.forEach(e => { const j = JSON.stringify(e); if (!seen[j]) { seen[j] = 1; arr.push(e); } })); o.log[k] = arr; });
+  mapM("plan", (x, y) => { const z = Object.assign({}, x); Object.keys(y).forEach(k => { const vx = x[k], vy = y[k];
+    if (vx == null) z[k] = vy; else if (typeof vx === "number" && typeof vy === "number") z[k] = Math.max(vx, vy);
+    else if (vx && vy && typeof vx === "object" && typeof vy === "object" && !Array.isArray(vx)) z[k] = Object.assign({}, vy, vx); }); return z; });
+  o.sess = a.sess && !a.sess.fin ? a.sess : (N.sess || null);   // 이 기기에서 하던 연습은 그대로
+  o.mt = Math.max(a.mt || 0, b.mt || 0);
+  return o;
+}
 
 /* ---------- 이름 ---------- */
 function utitle(u) {
@@ -811,9 +830,17 @@ function strokeFig(ch) {
   });
   return '<figure><svg viewBox="0 0 109 109" data-act="strokes" role="img" aria-label="' + ch + ' 획순">' + g + "</svg><figcaption>" + ds.length + "획 · 누르면 순서대로</figcaption></figure>";
 }
+// 20판(12/11 본인 말: "이 한자가 무슨 한자인지 알려 줘야 · 알아야 할 정도의 훈독·음독과 뜻만, 간단하게"): 한자마다 뜻(훈음) · 음 · 훈 — 단어장 앱의 한자 카드에서
+function kzHtml(w, full) {
+  const ks = w.chars.filter(c => D.kz && D.kz[c]);
+  if (!ks.length) return "";
+  return '<div class="kzbox" style="margin-top:12px">' + ks.map(c => { const k = D.kz[c];
+    return '<p class="small" style="margin:4px 0"><span class="ja" style="font-size:22px;color:var(--ink)">' + c + "</span> <b>" + esc(k[0]) + "</b>" +
+      (full && k[1].length ? " · 음 <span class=\"ja\">" + esc(k[1].join("、")) + "</span>" : "") + (full && k[2].length ? " · 훈 <span class=\"ja\">" + esc(k[2].join("、")) + "</span>" : "") + "</p>"; }).join("") + "</div>";
+}
 function wordModel(w) {
   return '<div class="glyph ja">' + esc(w.w) + '</div><p class="gread ja">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + "</p>" +
-    '<div class="kvg">' + w.chars.map(strokeFig).join("") + "</div>" +
+    '<div class="kvg">' + w.chars.map(strokeFig).join("") + "</div>" + kzHtml(w, 1) +
     (SE[w.ex] ? '<p class="hint">이 문장에 나와요</p><p class="jmid ja">' + SE[w.ex].html + "</p>" : "");
 }
 let toastT = 0;
@@ -1017,7 +1044,7 @@ V.hw = function (st) {
   const w = W[st.w];
   if (st.ph === 0) return {body: '<p class="inst">종이에 3번 따라 쓰세요. 네모를 누르면 획순이 보여요.</p>' + wordModel(w), bar: B("hw-next", "이미 쓸 수 있어요", "narrow") + B("hw-next", "3번 썼어요", "primary")};
   if (st.ph === 1) return {
-    body: '<p class="inst">안 보고 종이에 쓰세요.</p><p class="gread ja" style="font-size:32px;color:var(--ink)">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + '</p><div class="cover" data-act="hw-next" role="button" style="margin-top:22px;cursor:pointer">다 쓰면 여기를 누르세요 · 정답 보기</div>',
+    body: '<p class="inst">안 보고 종이에 쓰세요.</p><p class="gread ja" style="font-size:32px;color:var(--ink)">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + "</p>" + (D.kz ? '<p class="small" style="margin-top:6px">' + w.chars.filter(c => D.kz[c]).map(c => esc(D.kz[c][0])).join(" · ") + "</p>" : "") + '<div class="cover" data-act="hw-next" role="button" style="margin-top:22px;cursor:pointer">다 쓰면 여기를 누르세요 · 정답 보기</div>',
     bar: B("hw-next", "정답 보기", "primary")};
   return {body: '<p class="inst">쓴 것과 비교하세요.</p>' + wordModel(w), bar: B("ng", "틀림", "ng") + B("ok", "맞음", "primary")};
 };
@@ -1430,7 +1457,7 @@ function showSet() {
     '<div><span class="sl">정답·질문을 열 때 자동으로 듣기</span>' + seg("set-auto", S.set.auto ? 1 : 0, [[1, "켬"], [0, "끔"]]) + "</div>" +
     '<div><span class="sl">면접관 질문 목소리<br><span class="small">답 문장은 언제나 나나미예요.</span></span>' + seg("set-qv", S.set.qv === "k" ? "k" : "n", [["n", "나나미"], ["k", "게이타"]]) + "</div>" +
     '<div><span class="sl">음성 전부 받아 두기<br><span class="small" id="dlmsg">인터넷이 없어도 소리가 나게 해요.</span></span><button class="btn" data-act="dl">받기</button></div>' +
-    '<div><span class="sl">진도 옮기기<br><span class="small">다른 브라우저로 옮길 때 코드를 복사해서 붙여 넣어요.</span></span><button class="btn" data-act="exp">코드 만들기</button><button class="btn" data-act="imp">붙여 넣기</button><textarea id="code" hidden></textarea></div>' +
+    '<div><span class="sl">아이폰·아이패드 진도 주고받기<br><span class="small">보내는 기기에서 \'코드 만들기\'(복사됨) → 받는 기기에서 \'붙여 넣기\'에 넣고 한 번 더 누르기. 받는 기기에 진도가 있으면 둘이 합쳐져요. 기기를 바꿀 때마다 한 번씩. 인터넷 없어도 돼요(메모·에어드롭·카톡으로 옮기기).</span></span><button class="btn" data-act="exp">코드 만들기</button><button class="btn" data-act="imp">붙여 넣기</button><textarea id="code" hidden></textarea></div>' +
     '<div><span class="sl">처음부터 다시<br><span class="small">진도를 전부 지워요.</span></span><button class="btn ng" data-act="reset">초기화</button></div>' +
     '<div><span class="sl small">획순 자료: KanjiVG (© Ulrich Apel, CC BY-SA 3.0, kanjivg.tagaini.net)<br>음성: Microsoft Nanami · Keita · 단어장 낱말: 내 단어장(BJT 단어장)<br>판 ' + esc(D.stamp || "") + " · " + esc(D.ver || "") + "</span></div></div></main>";
   app.innerHTML = h;
@@ -1704,7 +1731,9 @@ const ACT = {
   imp() {
     const ta = document.getElementById("code");
     if (ta.hidden || !ta.value.trim()) { ta.hidden = false; ta.value = ""; ta.placeholder = "여기에 코드를 붙여 넣고 다시 누르세요"; ta.focus(); return; }
-    try { const o = JSON.parse(decodeURIComponent(escape(atob(ta.value.trim().replace(/^SK1:/, ""))))); if (!o || o.v !== 1) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); S = load(); furiClass(); toast("진도를 가져왔어요"); go("#/"); }
+    try { const o = JSON.parse(decodeURIComponent(escape(atob(ta.value.trim().replace(/^SK1:/, ""))))); if (!o || o.v !== 1) throw 0;
+      const has = st => Object.keys(st.u || {}).some(k => st.u[k].st === "done") || Object.keys(st.w || {}).length > 0;   // 20판: 이 기기에도 진도가 있으면 합침(둘 다 남김)
+      const merged = has(S); localStorage.setItem(KEY, JSON.stringify(merged ? mergeState(S, o) : o)); S = load(); furiClass(); toast(merged ? "두 기기의 진도를 합쳤어요" : "진도를 가져왔어요"); go("#/"); }
     catch (e) { toast("코드가 맞지 않아요"); }
   },
   reset(el) { if (el.dataset.sure) { localStorage.removeItem(KEY); S = load(); furiClass(); go("#/"); toast("처음으로 돌렸어요"); } else { el.dataset.sure = "1"; el.textContent = "정말 지우기"; } }
