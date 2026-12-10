@@ -84,6 +84,7 @@ const urec = id => S.u[id] || {st: "new"};
 const isDone = id => urec(id).st === "done";
 const remainingUnits = () => D.order.filter(id => !isDone(id));
 const COURSE = D.order.map(id => U[id]), SKIP = (D.skip || []).map(id => U[id]).filter(Boolean);   // 일정에 든 단위 · 일정에서 뺀 단위(목록에서 보기만)
+const BLK = COURSE.filter(u => u.kind === "b");   // 17판: 일정에 든 블록(만능 작문에 들어가는 ② ① ⑤). BLOCKS(전부)는 '블록 고르기' 화면에서만
 const DAYS = Object.keys(D.days).sort();
 const LAST = DAYS[DAYS.length - 1];
 const dayRow = d => D.days[d] || {};
@@ -110,7 +111,7 @@ const isRest = d => phase(d) === "on" && !D.days[d];   // 과정 안이지만 �
 const restName = d => (D.rest && D.rest[d]) || "";
 const planned = (k, d) => dayRow(d)[k] || 0;
 function cumPlanned(k, d) { let n = 0; DAYS.forEach(x => { if (x <= d) n += planned(k, x); }); return n; }
-function doneCount(k) { return k === "w" ? D.words.filter(w => S.w[w.id]).length : D.units.filter(u => u.kind === k && isDone(u.id)).length; }
+function doneCount(k) { return k === "w" ? D.words.filter(w => S.w[w.id]).length : COURSE.filter(u => u.kind === k && isDone(u.id)).length; }   // 17판: 일정에 든 단위만 셈(옛 판에서 끝낸, 지금은 일정에서 뺀 블록·주제는 세지 않음 — 세면 그만큼 새 단위가 안 나옴)
 const lastNewDay = DAYS.filter(d => ["b", "t", "i", "e"].some(k => planned(k, d) > 0)).pop() || LAST;
 const firstTopicDay = DAYS.filter(d => planned("t", d) > 0)[0];
 const ENDS = {};   // 종류마다 '여기까지는 끝나야 하는 날'들: 표에서 그 종류가 이어지는 구간의 마지막 날 → 새 것이 끝나는 날 → 마지막 날
@@ -148,8 +149,8 @@ function extraCount(key, d, cap) {   // 통째 쓰기·면접 모의: 표의 횟
   if (!P) return 0;
   return Math.min(cap, P + Math.max(0, cumPlanned(key, addDays(d, -1)) - S.log[key].length));
 }
-const blocksDone = () => BLOCKS.every(u => isDone(u.id));
-const topicsReady = () => D.units.filter(u => u.kind === "t" && isDone(u.id) && u.blocks.length > 0 && u.blocks.every(isDone));   // 만능 작문(틀)도 들어감
+const blocksDone = () => BLK.every(u => isDone(u.id));
+const topicsReady = () => COURSE.filter(u => u.kind === "t" && isDone(u.id) && u.blocks.length > 0 && u.blocks.every(isDone));   // 일정에 든 글(만능 작문)만 — 17판: 옛 판에서 끝낸 주제 글은 쓰기 연습에 안 나옴
 /* 예상 질문: 질문마다 연결된 답(외운 문장 a.s 또는 짧은 답 a.sa). S.q[id] = {n 해 본 횟수, ok 마지막 결과, m 막힌 횟수, d 날짜} */
 const unitsOfQ = q => q.a.filter(a => a.u).map(a => a.u);
 const qKnown = q => unitsOfQ(q).every(isDone);              // 연결된 답을 다 외웠는지
@@ -306,14 +307,14 @@ function buildReview(d) {
   } else {
     due.forEach(u => { if (put(reviewSteps(u, S.u[u.id].k || 0, light), !steps.length && !P.rs)) covered[u.id] = 1; });
     // 블록을 전부 손으로 다시 쓰는 날(12/6~12/8): 위에서 안 나온 블록을 더함
-    if (row.blocks) BLOCKS.forEach(u => { if (isDone(u.id) && !covered[u.id] && !sw[u.id] && put(sweepSteps(u, true, "lt:" + u.id, "블록 다시 쓰기"))) covered[u.id] = 1; });
+    if (row.blocks) BLK.forEach(u => { if (isDone(u.id) && !covered[u.id] && !sw[u.id] && put(sweepSteps(u, true, "lt:" + u.id, "블록 다시 쓰기"))) covered[u.id] = 1; });
   }
   if (light && !P.lt) {
-    if (!sweep) BLOCKS.forEach(u => { if (isDone(u.id) && !covered[u.id] && put([{t: "speak", u: u.id, g: "lt:" + u.id, st: "복습"}])) covered[u.id] = 1; });
-    Object.keys(S.s).filter(id => SE[id] && S.s[id].m > 0 && !covered[SE[id].u] && isDone(SE[id].u))
+    if (!sweep) BLK.forEach(u => { if (isDone(u.id) && !covered[u.id] && put([{t: "speak", u: u.id, g: "lt:" + u.id, st: "복습"}])) covered[u.id] = 1; });
+    Object.keys(S.s).filter(id => SE[id] && S.s[id].m > 0 && !covered[SE[id].u] && isDone(SE[id].u) && !SKIPSET[SE[id].u])
       .sort((a, b) => S.s[b].m - S.s[a].m).slice(0, 12).forEach(id => { put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]); });
   } else if (!light) {
-    Object.keys(S.s).filter(id => SE[id] && S.s[id].x && S.s[id].x <= d && !covered[SE[id].u]).forEach(id => {
+    Object.keys(S.s).filter(id => SE[id] && S.s[id].x && S.s[id].x <= d && !covered[SE[id].u] && !SKIPSET[SE[id].u]).forEach(id => {
       put([{t: "recall", s: id, mode: "say", g: "x:" + id, st: "복습"}]);
     });
   }
@@ -1288,9 +1289,11 @@ function showList() {
       us.map(u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>").join("") + "</div>";
   });
   const skRow = u => '<a class="rowl" href="#/u/' + u.id + '"><span class="tt">' + esc(utitle(u)) + '</span><span class="ts">' + unitStatus(u) + "</span></a>";
-  const skI = SKIP.filter(u => u.kind === "i"), skT = SKIP.filter(u => u.kind !== "i");
+  const skI = SKIP.filter(u => u.kind === "i"), skB = SKIP.filter(u => u.kind === "b"), skT = SKIP.filter(u => u.kind !== "i" && u.kind !== "b");
   // 9판: 꼭 나오는 질문(묶음 1~6) 밖의 면접 답은 외우지 않음 — 나오면 아는 문장으로 짧게
   if (skI.length) h += '<h2 class="sec-h">외우지 않는 면접 답 <span class="small">나오면 아는 문장으로 짧게 · 예상 질문·면접 모의·면접 카드에서 대처 연습</span></h2><div class="list">' + skI.map(skRow).join("") + "</div>";
+  // 17판: 만능 작문(블록 ② ① ⑤)에 들어가지 않는 블록은 일정에서 뺌 — 보기만
+  if (skB.length) h += '<h2 class="sec-h">일정에서 뺀 블록 <span class="small">만능 작문에 들어가지 않아요 · 외우지 않아도 돼요</span></h2><div class="list">' + skB.map(skRow).join("") + "</div>";
   if (skT.length) h += '<h2 class="sec-h">일정에서 뺀 작문 주제 <span class="small">외우지 않아요 · 나오면 만능 작문을 바꿔 써요</span></h2><p class="small"><a href="#/var">주제별로 바꾸는 법 보기 →</a></p><div class="list">' + skT.map(skRow).join("") + "</div>";
   app.innerHTML = h + "</main>";
 }
@@ -1300,6 +1303,8 @@ function showUnit(id) {
   let h = '<header class="top">' + backBtns("#/list") + '<span class="top-sp"></span>' + furiBtn() + '</header><main class="wrap"><p class="eyebrow">' + kindName[u.kind] + " · " + unitStatus(u) + "</p><h1>" + esc(utitle(u)) + "</h1>" +
     (SKIP.indexOf(u) >= 0 && u.kind === "i" ? '<p class="hint" style="margin-top:14px">이 답은 통째로 외우지 않아요. 이 질문이 나오면 아래 답의 첫 문장처럼 짧게 말하고, 막히면 비상 문장으로 넘겨요.</p>' +
       '<button class="btn wide" data-act="free" data-u="' + u.id + '" style="margin-top:10px">그래도 이 답을 연습하기</button>' :
+    SKIP.indexOf(u) >= 0 && u.kind === "b" ? '<p class="hint" style="margin-top:14px">이 블록은 만능 작문에 들어가지 않아요. 외우지 않아도 돼요.</p>' +
+      '<button class="btn wide" data-act="free" data-u="' + u.id + '" style="margin-top:10px">그래도 이 블록을 연습하기</button>' :
     SKIP.indexOf(u) >= 0 ? (() => { const vt = varOf(u.id); return '<p class="hint" style="margin-top:14px">이 글은 외우지 않아요. 이 주제가 나오면 만능 작문을 바꿔서 써요.</p>' +
       (vt ? '<a class="btn primary wide" href="#/var/' + vt.id + '" style="margin-top:10px">이 주제로 바꿔 쓴 글 보기</a>' : "") +
       '<button class="btn wide" data-act="free" data-u="' + u.id + '" style="margin-top:10px">그래도 이 글을 연습하기</button>'; })() :
