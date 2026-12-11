@@ -932,7 +932,7 @@ function tomorrowText(d) {
   p.push(row.full >= 2 ? "전체 복습 두 번" : row.full ? "전체 복습" : "복습");
   return "내일: " + p.join(" · ");
 }
-const NAV = '<nav class="links"><a class="btn ghost" href="#/cards">면접 카드</a><a class="btn ghost" href="#/var">작문 변형</a><a class="btn ghost" href="#/q">예상 질문 전체</a><a class="btn ghost" href="#/list">전체 목록</a><a class="btn ghost" href="#/words">낱말 목록</a><a class="btn ghost" href="#/plan">날짜별 분량</a><a class="btn ghost" href="#/free">자유 연습</a>' +
+const NAV = '<nav class="links"><a class="btn ghost" href="#/cards">면접 카드</a><a class="btn ghost" href="#/ko">한국어 작문</a><a class="btn ghost" href="#/var">작문 변형</a><a class="btn ghost" href="#/q">예상 질문 전체</a><a class="btn ghost" href="#/list">전체 목록</a><a class="btn ghost" href="#/words">낱말 목록</a><a class="btn ghost" href="#/plan">날짜별 분량</a><a class="btn ghost" href="#/free">자유 연습</a>' +
   '<a class="btn ghost" href="#/log">기록</a><a class="btn ghost" href="#/exam">시험 날 볼 것</a><a class="btn ghost" href="#/set">설정</a></nav>';
 // 미리 보기 판(D.notes.preview)에서만: 시작 전에도 날짜를 바꿔 가며 화면을 볼 수 있게. 실제 판에는 안 나옴.
 const PV = !!(D.notes && D.notes.preview);
@@ -997,6 +997,7 @@ function showHome() {
         more && !pin ? '<button class="btn wide" data-act="more">내일 것 미리 하기</button>' : "") + dl;
   }
   h += '<a class="btn wide" href="#/cards" style="margin-top:10px">면접 카드 · 질문 보고 답 떠올리기</a>' +
+    '<a class="btn wide" href="#/ko" style="margin-top:10px">작문 · 한국어로 먼저 외우기 (만능 작문 + 갈래 5)</a>' +
     '<a class="btn wide" href="#/var" style="margin-top:10px">작문 변형 · 주제별로 만능 작문 바꾸는 법</a>';
   h += roundsHtml(d) + "</section>";
   if (T.length) {
@@ -1344,6 +1345,32 @@ function showCards() {
 }
 
 /* ---------- 작문 변형 보기: 주제마다 만능 작문을 어떻게 바꾸는지(8판). 보기만 · 진도에는 안 들어감 ---------- */
+// 27판(12/11 17:23 본인 말): 작문을 한국어로 먼저 외우고, 시험장에서 한 문장씩 일본어로 — 만능 작문 7 + 갈래 5×3
+let KOM = 0, KOJ = false;   // KOM: 0 전체 · 1 첫 글자 · 2 가리기
+const KO_FR = ["b2.1", "b2.2", "b2.3", "b1.1", "b1.2", "b1.3", "t16.l"];
+const koCue = k => k.split(" ").map(w => w ? w[0] + (/[,.]$/.test(w) && w.length > 1 ? w.slice(-1) : "") : "").join(" ");
+function showKo() {
+  const sp = (x, re) => (x || "").match(re) || [];
+  const sets = [{t: "만능 작문 (틀) · 7문장 — 갈래 뒤에 그대로", ko: KO_FR.map(id => SE[id].ko), ja: KO_FR.map(id => SE[id].plain)}]
+    .concat(byPri(UNS).filter(GAL).map(t => ({t: t.ko + " · 3문장 — 맨 앞에", ko: sp(t.fko, /[^.?!]+[.?!]?/g).map(x => x.trim()).filter(Boolean), ja: sp(t.fp, /[^。]+。?/g)})));
+  let h = '<header class="top">' + backBtns("#/") + '<span class="rtitle">한국어로 먼저 외우기</span><span class="top-sp"></span></header><main class="wrap">' +
+    '<p class="lede">글 = 갈래 3문장 → 만능 작문 7문장. 한국어로 외우고, 시험장에서 한 문장씩 일본어로 써요. 갈래에 없는 주제면 가장 가까운 갈래에 주제의 말만 끼워 써요.</p>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' + ["전체 보기", "첫 글자만", "가리기"].map((x, i) => '<button class="btn' + (KOM === i ? "" : " ghost") + '" data-kom="' + i + '">' + x + "</button>").join("") +
+    '<button class="btn' + (KOJ ? "" : " ghost") + '" data-koj="1">일본어도 보기</button></div><p class="small">첫 글자만 · 가리기에서는 문장을 누르면 전체가 보여요.</p>';
+  sets.forEach((st, si) => {
+    h += '<h2 class="sec-h">' + esc(st.t) + "</h2>";
+    st.ko.forEach((k, i) => {
+      h += '<div class="kor" style="padding:10px 0;border-bottom:1px solid var(--line)"><span class="small">' + (i + 1) + ".</span> " +
+        '<span class="kt">' + esc(KOM === 0 ? k : KOM === 1 ? koCue(k) : "(눌러서 보기)") + '</span><span class="kfull" style="display:none">' + esc(k) + "</span>" +
+        (KOJ && st.ja[i] ? '<p class="ja" style="margin:4px 0 0">' + esc(st.ja[i]) + "</p>" : "") + "</div>";
+    });
+  });
+  app.innerHTML = h + "</main>";
+  app.querySelectorAll("[data-kom]").forEach(b => b.onclick = () => { KOM = +b.dataset.kom; showKo(); });
+  app.querySelector("[data-koj]").onclick = () => { KOJ = !KOJ; showKo(); };
+  app.querySelectorAll(".kor").forEach(r => r.onclick = () => { if (!KOM) return; const f = r.querySelector(".kfull"), t = r.querySelector(".kt"), on = f.style.display === "none"; f.style.display = on ? "" : "none"; t.style.display = on ? "none" : ""; });
+}
+
 function showVar(open) {
   const all = byPri(UNS), gal = all.filter(GAL), old = all.filter(t => !GAL(t));   // 20판: 갈래 다섯이 위 · 예전 주제 변형은 접어서 참고로
   const item = t => '<details class="vitem" id="v-' + t.id + '"' + (t.id === open ? " open" : "") + '><summary><span class="vt ja">' + t.ja + '</span><span class="vs">' + esc(t.ko) + vtag(t) + "</span></summary>" +
@@ -1812,6 +1839,7 @@ function route() {
   else if (p[0] === "log") showLog();
   else if (p[0] === "cards") { CVshow = 0; showCards(); }
   else if (p[0] === "var") showVar(p[1] || "");
+  else if (p[0] === "ko") showKo();
   else showHome();
   const t = NAVH[NAVH.length - 1];
   window.scrollTo(0, back && t ? t[1] || 0 : 0);
