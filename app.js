@@ -998,6 +998,8 @@ function showHome() {
   }
   h += '<a class="btn wide" href="#/cards" style="margin-top:10px">면접 카드 · 질문 보고 답 떠올리기</a>' +
     '<a class="btn wide" href="#/ko" style="margin-top:10px">작문 · 한국어로 먼저 외우기 (만능 작문 + 갈래 5)</a>' +
+    '<p class="small" style="margin:14px 0 4px">작문 집중 연습 (문장 + 한자) · 차례대로</p><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    [["b2", "블록 ② 경험"], ["b1", "블록 ① 배운 것"], ["b9", "블록 ⑨ 어디서든"], ["t16", "만능 작문 전체"]].map(x => '<a class="btn ghost" href="#/u/' + x[0] + '">' + x[1] + "</a>").join("") + "</div>" +
     '<a class="btn wide" href="#/var" style="margin-top:10px">작문 변형 · 주제별로 만능 작문 바꾸는 법</a>';
   h += roundsHtml(d) + "</section>";
   if (T.length) {
@@ -1347,14 +1349,14 @@ function showCards() {
 /* ---------- 작문 변형 보기: 주제마다 만능 작문을 어떻게 바꾸는지(8판). 보기만 · 진도에는 안 들어감 ---------- */
 // 27판(12/11 17:23 본인 말): 작문을 한국어로 먼저 외우고, 시험장에서 한 문장씩 일본어로 — 만능 작문 7 + 갈래 5×3
 let KOM = 0, KOJ = false;   // KOM: 0 전체 · 1 첫 글자 · 2 가리기
-const KO_FR = ["b2.1", "b2.2", "b2.3", "b1.1", "b1.2", "b1.3", "t16.l"];
+const KO_FR = ["b2.1", "b2.2", "b2.3", "b1.1", "b1.2", "b1.3", "b9.1", "b9.2", "b9.3", "b9.4", "b9.5", "b9.6", "t16.l"];
 const koCue = k => k.split(" ").map(w => w ? w[0] + (/[,.]$/.test(w) && w.length > 1 ? w.slice(-1) : "") : "").join(" ");
 function showKo() {
   const sp = (x, re) => (x || "").match(re) || [];
-  const sets = [{t: "만능 작문 (틀) · 7문장 — 갈래 뒤에 그대로", ko: KO_FR.map(id => SE[id].ko), ja: KO_FR.map(id => SE[id].plain)}]
+  const sets = [{t: "그 밖의 주제일 때 첫 문장 (갈래 대신)", ko: [SE["t16.f"].ko], ja: [SE["t16.f"].plain]}, {t: "만능 작문 (틀) · 13문장 — 블록 ② → ① → ⑨ → 끝", ko: KO_FR.map(id => SE[id].ko), ja: KO_FR.map(id => SE[id].plain)}]
     .concat(byPri(UNS).filter(GAL).map(t => ({t: t.ko + " · 3문장 — 맨 앞에", ko: sp(t.fko, /[^.?!]+[.?!]?/g).map(x => x.trim()).filter(Boolean), ja: sp(t.fp, /[^。]+。?/g)})));
   let h = '<header class="top">' + backBtns("#/") + '<span class="rtitle">한국어로 먼저 외우기</span><span class="top-sp"></span></header><main class="wrap">' +
-    '<p class="lede">글 = 갈래 3문장 → 만능 작문 7문장. 한국어로 외우고, 시험장에서 한 문장씩 일본어로 써요. 갈래에 없는 주제면 가장 가까운 갈래에 주제의 말만 끼워 써요.</p>' +
+    '<p class="lede">글 = 갈래 3문장 → 만능 작문 13문장(약 400자). 한국어로 외우고, 시험장에서 한 문장씩 일본어로 써요. 갈래에 없는 주제면 가장 가까운 갈래에 주제의 말만 끼워 써요.</p>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' + ["전체 보기", "첫 글자만", "가리기"].map((x, i) => '<button class="btn' + (KOM === i ? "" : " ghost") + '" data-kom="' + i + '">' + x + "</button>").join("") +
     '<button class="btn' + (KOJ ? "" : " ghost") + '" data-koj="1">일본어도 보기</button></div><p class="small">첫 글자만 · 가리기에서는 문장을 누르면 전체가 보여요.</p>';
   sets.forEach((st, si) => {
