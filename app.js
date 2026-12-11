@@ -837,7 +837,8 @@ function kzHtml(w, full) {
   if (!ks.length) return "";
   return '<div class="kzbox" style="margin-top:12px">' + ks.map(c => { const k = D.kz[c];
     return '<p class="small" style="margin:4px 0"><span class="ja" style="font-size:22px;color:var(--ink)">' + c + "</span> <b>" + esc(k[0]) + "</b>" +
-      (full && k[1].length ? " · 음 <span class=\"ja\">" + esc(k[1].join("、")) + "</span>" : "") + (full && k[2].length ? " · 훈 <span class=\"ja\">" + esc(k[2].join("、")) + "</span>" : "") + "</p>"; }).join("") + "</div>";
+      (full && k[1].length ? " · 음 <span class=\"ja\">" + esc(k[1].join("、")) + "</span>" : "") + (full && k[2].length ? " · 훈 <span class=\"ja\">" + esc(k[2].join("、")) + "</span>" : "") + "</p>" +
+      (full && k.length > 3 ? '<p class="small kzp" style="margin:0 0 10px 30px">' + (k[3] ? "부품: " + esc(k[3]) : "기본 글자 · 더 안 쪼개져요") + "</p>" : ""); }).join("") + "</div>";   // 21판: 부품(단어장 한자카드 그대로)
 }
 function wordModel(w) {
   return '<div class="glyph ja">' + esc(w.w) + '</div><p class="gread ja">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + "</p>" +
