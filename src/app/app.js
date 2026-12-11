@@ -369,6 +369,7 @@ function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { co
 function scramble(n) { const id = Array.from({length: n}, (_, i) => i); if (n < 2) return id; for (let k = 0; k < 20; k++) { const p = shuffle(id); if (p.some((v, i) => v !== i)) return p; } return id.reverse(); }
 const isEssU = u => !!FRU && !!u && (u.id === FRU.id || FRU.blocks.indexOf(u.id) >= 0);
 const essW = id => !!W[id] && isEssU(U[W[id].u]);
+const essLater = id => essW(id) && !isDone(W[id].u);   // 21판: 단원을 끝냈는데 못 배운 한자(단원을 배운 뒤에 문장이 바뀐 것)는 '작문 한자'로
 const essIds = () => { if (!FRU) return []; let ids = []; FRU.blocks.forEach(b => { ids = ids.concat(U[b].s); }); return FRU.s.slice(0, 1).concat(ids, FRU.s.slice(1)); };
 function unitSteps(u, free) {
   const g = free ? "free:" + u.id : "unit:" + u.id;
@@ -426,7 +427,7 @@ function buildSession(task) {
   if (task.t === "review") { const d = today(); return makeSession("review", "", dayRow(d).full ? "전체 복습" : "복습", reviewPart(d)); }
   if (task.t === "unit") { const u = U[task.id]; return makeSession("unit", u.id, utitle(u), unitSteps(u, task.free)); }
   if (task.t === "words") {
-    const ws = planFor(today()).words.filter(id => !S.w[id] && !essW(id));
+    const ws = planFor(today()).words.filter(id => !S.w[id] && !essLater(id));
     return makeSession("words", "", "손으로 쓸 낱말", ws.map(w => ({t: "hw", w: w, ph: 0, isNew: 1, g: "wn:" + w, st: "손으로 쓸 낱말"})));
   }
   if (task.t === "asm") {
@@ -537,7 +538,7 @@ function tasks(d) {
       sub: isNext ? "문장 " + (part.length - nw) + (nw ? " · 낱말 " + nw : "") : "", sec: done ? 0 : isNext ? sumSec(part) : (total - sumSec(part)) / Math.max(1, rn - rb - 1)});
   }
   const words = [], units = [], essays = [], mocks = [];
-  const pw = (P.words || []).filter(id => !essW(id));   // 19판: 만능 작문 단원에서 배우는 한자는 그 단원에서(여기는 나머지 — 주제별 첫 문장 등)
+  const pw = (P.words || []).filter(id => !essLater(id));   // 19판: 만능 작문 단원에서 배우는 한자는 그 단원에서(여기는 나머지 — 주제별 첫 문장 등)
   if (pw.length) { const lw = pw.filter(id => !S.w[id]); words.push({t: "words", done: !lw.length, title: "작문 한자 " + (lw.length || pw.length) + "개", sub: "따라 쓰기 → 안 보고 쓰기", sec: lw.length * (SEC.hwNew + SEC.hw)}); }
   const cws = [];   // 19판: 만능 작문 문장을 안 보고 손으로
   if (dayRow(d).cw && FRU) cws.push({t: "cw", done: (P.cw || 0) >= dayRow(d).cw, title: "만능 작문 " + essIds().length + "문장 안 보고 쓰기", sub: "한국어를 보고 한 문장씩 · 틀리면 다시", sec: essIds().length * SEC.write, off: ![FRU.id].concat(FRU.blocks).every(isDone)});
@@ -784,7 +785,7 @@ function unseenHtml(t) {   // 처음 보는 주제의 모범 글. 밑줄 = 그 �
 /* 15판(12/10 본인 말: "확실히 이 주제에 맞는 답 · 하나만 외워서 쓴 것 같다는 티가 안 나야"): 첫 문장은 주제에 바로 답하는 문장으로(작문의 기본형 — 첫 문장에서 물음에 답함) */
 const ANS_TAIL = ["", "について、私は自分の経験から考えたことをかきます。", "は、かばんを作ることです。", "は、かばんを作りたいからです。"];
 const VAR_RULES = "<li>시험지의 주제를 보고 <b>가장 가까운 갈래 하나</b>를 골라요 — 1 내 나라·장소 · 2 장래·꿈·유학 · 3 패션 · 4 일본 · 5 나(장점·노력).</li>" +
-  "<li>글 = <b>그 갈래의 세 문장</b>(주제에 답하는 부분) → <b>만능 작문</b>(「ここで、私の経験を一つかきます。」부터 끝 문장까지 그대로). 합쳐서 260~280자예요.</li>" +
+  "<li>글 = <b>그 갈래의 세 문장</b>(주제에 답하는 부분) → <b>만능 작문</b>(「ここで、私の経験を一つ書きます。」부터 끝 문장까지 그대로). 합쳐서 260~280자예요.</li>" +
   "<li>주제의 말이 갈래 첫 문장과 조금 다르면, 첫 문장에 주제의 말을 넣어요(예: 「私の国の名所は、…」). 어느 갈래에도 안 맞으면 가장 비슷한 갈래를 써요.</li>";
 const vtag = t => t.tag ? " · " + esc(t.tag) : "";
 const GAL = t => !!(t && t.p && t.p <= 5);   // 20판: 갈래 다섯(주제에 답하는 세 문장)
@@ -843,7 +844,7 @@ function kzHtml(w, full) {
 function wordModel(w) {
   return '<div class="glyph ja">' + esc(w.w) + '</div><p class="gread ja">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + "</p>" +
     '<div class="kvg">' + w.chars.map(strokeFig).join("") + "</div>" + kzHtml(w, 1) +
-    (SE[w.ex] ? '<p class="hint">이 문장에 나와요</p><p class="jmid ja">' + SE[w.ex].html + "</p>" : "");
+    (SE[w.ex] ? '<p class="hint">이 문장에 나와요</p><p class="jmid ja">' + SE[w.ex].html + "</p>" : w.exh ? '<p class="hint">이 문장에 나와요(갈래)</p><p class="jmid ja">' + w.exh + "</p>" : "");
 }
 let toastT = 0;
 function toast(msg) {

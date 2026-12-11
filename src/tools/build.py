@@ -655,6 +655,15 @@ def main():
         if uid in by_id:
             for k, sid in enumerate(by_id[uid]["s"]):
                 sid_unit_pos[sid] = (pos, k)
+    # 21판(12/11): 갈래(핵심 주제 · pri ≤ 5)의 첫 문장에 나오는 한자도 손으로 쓸 낱말에 넣음 — 예문은 그 갈래 문장
+    gal_ex = {}
+    for t in C.get("unseen", []):
+        if t.get("first") and (t.get("pri") or 99) <= 5:
+            for k, sj in enumerate([x for x in re.split(r"(?<=。)", t["first"]["ja"]) if x.strip()]):
+                psid = "%s.f%d" % (t["id"], k + 1)
+                gal_ex[psid] = ruby_html(sj)
+                sid_unit_pos[psid] = (10 ** 6, len(gal_ex))
+                check_text(sj, psid, words, used)
     # 문장이 작문 몇 편에 들어가는지(글자 연습 순서를 '글에 많이 나오는 것부터'로 정하는 데 씀)
     use_n = {}
     for u in units:
@@ -686,7 +695,9 @@ def main():
         chars.update(cs)
         wid = "w%03d" % (i + 1)
         wordlist.append({"id": wid, "w": L["w"], "r": L["r"], "ko": L["ko"], "ex": L["first"],
-                         "u": sents[L["first"]]["u"], "cnt": L["cnt"], "wt": L["wt"], "chars": cs})
+                         "u": sents[L["first"]]["u"] if L["first"] in sents else "", "cnt": L["cnt"], "wt": L["wt"], "chars": cs})   # 갈래 낱말은 단원이 없음 → '작문 한자'에서 배움
+        if L["first"] in gal_ex:
+            wordlist[-1]["exh"] = gal_ex[L["first"]]
     worder = [w["id"] for w in sorted(wordlist, key=lambda w: (-w["wt"], w["id"]))]
 
     # ── 단어장(bjt-words)에 있는 낱말 표시 ──
