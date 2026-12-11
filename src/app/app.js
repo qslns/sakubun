@@ -833,13 +833,25 @@ function strokeFig(ch) {
   return '<figure><svg viewBox="0 0 109 109" data-act="strokes" role="img" aria-label="' + ch + ' 획순">' + g + "</svg><figcaption>" + ds.length + "획 · 누르면 순서대로</figcaption></figure>";
 }
 // 20판(12/11 본인 말: "이 한자가 무슨 한자인지 알려 줘야 · 알아야 할 정도의 훈독·음독과 뜻만, 간단하게"): 한자마다 뜻(훈음) · 음 · 훈 — 단어장 앱의 한자 카드에서
+// 22판: 부품마다 그 부분의 획만 그린 작은 글자(한자카드의 획 번호 · 보이는 범위 그대로) + 이름
+function kzg(c, p) {
+  if (typeof p[1] === "string") return '<span class="ja" style="font-size:20px;color:var(--ink)">' + esc(p[1]) + "</span>";
+  const st = D.strokes && D.strokes[c];
+  if (!st || !p[2]) return "";
+  return '<svg viewBox="' + [p[2][0], p[2][1], p[2][2], p[2][2]].join(" ") + '" style="width:26px;height:26px;vertical-align:-8px;color:var(--ink)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="' + (p[2][2] * 0.055).toFixed(1) +
+    '" stroke-linecap="round" stroke-linejoin="round">' + p[1].map(i => st[i] ? '<path d="' + st[i] + '"/>' : "").join("") + "</g></svg>";
+}
+function kzParts(c, k) {
+  if (!k[4] || !k[4].length) return esc(k[3] || "");
+  return k[4].map(p => kzg(c, p) + " " + esc(p[0]) + (p[3] ? " (" + p[3].map(q => kzg(c, q) + " " + esc(q[0])).join(" + ") + ")" : "")).join(" + ");
+}
 function kzHtml(w, full) {
   const ks = w.chars.filter(c => D.kz && D.kz[c]);
   if (!ks.length) return "";
   return '<div class="kzbox" style="margin-top:12px">' + ks.map(c => { const k = D.kz[c];
     return '<p class="small" style="margin:4px 0"><span class="ja" style="font-size:22px;color:var(--ink)">' + c + "</span> <b>" + esc(k[0]) + "</b>" +
       (full && k[1].length ? " · 음 <span class=\"ja\">" + esc(k[1].join("、")) + "</span>" : "") + (full && k[2].length ? " · 훈 <span class=\"ja\">" + esc(k[2].join("、")) + "</span>" : "") + "</p>" +
-      (full && k.length > 3 ? '<p class="small kzp" style="margin:0 0 10px 30px">' + (k[3] ? "부품: " + esc(k[3]) : "기본 글자 · 더 안 쪼개져요") + "</p>" : ""); }).join("") + "</div>";   // 21판: 부품(단어장 한자카드 그대로)
+      (full && k.length > 3 ? '<p class="small kzp" style="margin:0 0 10px 30px">' + (k[3] || (k[4] && k[4].length) ? "부품: " + kzParts(c, k) : "기본 글자 · 더 안 쪼개져요") + "</p>" : ""); }).join("") + "</div>";   // 21판: 부품(단어장 한자카드 그대로)
 }
 function wordModel(w) {
   return '<div class="glyph ja">' + esc(w.w) + '</div><p class="gread ja">' + esc(w.r) + '</p><p class="ko sub">' + esc(w.ko) + "</p>" +
